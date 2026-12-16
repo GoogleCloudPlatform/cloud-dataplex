@@ -31,14 +31,19 @@ to `false`, also when the user set another value.
 """
 
 from collections.abc import Iterator, Mapping, Sequence
+import contextlib
 import importlib.metadata
+import logging
 import os
 import pathlib
 import re
+import threading
+import traceback
 from typing import Any
 
 from kc_connector.core import errors
 from kc_connector.core import extraction
+from kc_connector.core import redaction
 
 # The one DataHub version that this release of the connector was tested with.
 # A new DataHub release can change its output without any error, so no other
@@ -295,14 +300,101 @@ def load_recipe(path: pathlib.Path) -> Mapping[str, Any]:
   return recipe
 
 
+class _SecretLoggingFilter(logging.Filter):
+  """Redacts inline recipe secrets and OAuth tokens from log records."""
+
+  def __init__(self, secrets: Sequence[str]):
+    super().__init__()
+    self._secrets = tuple(secrets)
+
+  def filter(self, record: logging.LogRecord) -> bool:
+    try:
+      message = record.getMessage()
+    except Exception:  # pylint: disable=broad-exception-caught
+      message = str(record.msg)
+    record.msg = redaction.redact_traceback(message, self._secrets)
+    record.args = None
+    if (
+        isinstance(record.exc_info, tuple)
+        and len(record.exc_info) == 3
+        and record.exc_info[0] is not None
+    ):
+      formatted = "".join(traceback.format_exception(*record.exc_info)).rstrip(
+          "\n"
+      )
+      record.exc_text = redaction.redact_traceback(formatted, self._secrets)
+      record.exc_info = None
+    elif record.exc_text:
+      record.exc_text = redaction.redact_traceback(
+          record.exc_text, self._secrets
+      )
+    if isinstance(record.stack_info, str):
+      record.stack_info = redaction.redact_traceback(
+          record.stack_info, self._secrets
+      )
+    return True
+
+
+@contextlib.contextmanager
+def _redact_logging(secrets: Sequence[str]) -> Iterator[None]:
+  """Installs a temporary secret-redacting filter on active logging handlers.
+
+  Covers existing logger handlers, `logging.lastResort`, and any handlers added
+  dynamically while extraction runs. Always runs even when `secrets` is empty
+  so HTTP Bearer/Basic credentials and OAuth tokens are still masked.
+  """
+  log_filter = _SecretLoggingFilter(secrets)
+  lock = threading.Lock()
+  attached: list[logging.Handler] = []
+  seen: set[int] = set()
+
+  def attach(handler: logging.Handler) -> None:
+    with lock:
+      if id(handler) not in seen:
+        seen.add(id(handler))
+        handler.addFilter(log_filter)
+        attached.append(handler)
+
+  loggers: list[logging.Logger] = [logging.getLogger()]
+  for candidate in list(logging.root.manager.loggerDict.values()):
+    if isinstance(candidate, logging.Logger):
+      loggers.append(candidate)
+  for logger in loggers:
+    for handler in list(logger.handlers):
+      attach(handler)
+  if isinstance(logging.lastResort, logging.Handler):
+    attach(logging.lastResort)
+
+  original_add_handler = logging.Logger.addHandler
+
+  def wrapped_add_handler(
+      self: logging.Logger, hdlr: logging.Handler
+  ) -> None:
+    attach(hdlr)
+    original_add_handler(self, hdlr)
+
+  logging.Logger.addHandler = wrapped_add_handler  # type: ignore[method-assign]
+  try:
+    yield
+  finally:
+    logging.Logger.addHandler = original_add_handler  # type: ignore[method-assign]
+    with lock:
+      for handler in attached:
+        handler.removeFilter(log_filter)
+
+
 def run(
-    recipe: Mapping[str, Any], output_path: pathlib.Path
+    recipe: Mapping[str, Any],
+    output_path: pathlib.Path,
+    secrets: Sequence[str] = (),
 ) -> extraction.Extraction:
   """Runs DataHub's source with the recipe and the file sink.
 
   Args:
     recipe: The checked recipe. It names no sink.
     output_path: Where the file sink writes.
+    secrets: Sensitive values from the recipe to mask in DataHub's secret
+      registry and Python log output during extraction.
 
   Returns:
     What DataHub reported about the run.
@@ -315,21 +407,28 @@ def run(
   try:
     from datahub.ingestion.run import pipeline as pipeline_lib  # pylint: disable=g-import-not-at-top
     from datahub.masking import bootstrap  # pylint: disable=g-import-not-at-top
+    from datahub.masking import secret_registry  # pylint: disable=g-import-not-at-top
   except ImportError as e:
     raise errors.RefusalError(
         f"The extractor ({_DATAHUB_PACKAGE}) cannot be imported ({e})."
         f" {_INSTALL_HINT}"
     ) from e
   bootstrap.initialize_secret_masking()
+  if secrets:
+    secret_registry.SecretRegistry.get_instance().register_secrets_batch({
+        f"KC_CONNECTOR_SECRET_{index}": value
+        for index, value in enumerate(secrets)
+    })
   config = dict(recipe)
   config["sink"] = {"type": "file", "config": {"filename": str(output_path)}}
   try:
-    pipeline = pipeline_lib.Pipeline.create(
-        config, report_to=None, no_progress=True
-    )
-    # DataHub turns an error of the source into a failure in its report. An
-    # error raised here is from closing the source or the sink.
-    pipeline.run()
+    with _redact_logging(secrets):
+      pipeline = pipeline_lib.Pipeline.create(
+          config, report_to=None, no_progress=True
+      )
+      # DataHub turns an error of the source into a failure in its report. An
+      # error raised here is from closing the source or the sink.
+      pipeline.run()
   # DataHub raises errors of many unrelated types, for example for a setting
   # it does not know or a source whose client library is not installed.
   except Exception as e:  # pylint: disable=broad-exception-caught

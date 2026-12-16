@@ -15,8 +15,10 @@
 """Tests of the name of the import file and of writing it."""
 
 import pathlib
+import stat
 import tempfile
 import unittest
+from unittest import mock
 
 from kc_connector.core import errors
 from kc_connector.core import output as output_lib
@@ -105,6 +107,48 @@ class WriteTest(unittest.TestCase):
     with self.assertRaisesRegex(errors.RefusalError, "could not be written"):
       output_lib.write(path, ["\ud800"])
 
+    self.assertEqual(list(self.folder.iterdir()), [])
+
+
+class WriteTextTest(unittest.TestCase):
+
+  def setUp(self):
+    super().setUp()
+    folder = tempfile.TemporaryDirectory()
+    self.addCleanup(folder.cleanup)
+    self.folder = pathlib.Path(folder.name)
+
+  def test_writes_atomically_with_0600_and_creates_parent_dirs(self):
+    path = self.folder / "nested" / "out.json"
+
+    output_lib.write_text(path, '{"ok": true}')
+
+    self.assertEqual(path.read_text(encoding="utf-8"), '{"ok": true}')
+    self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+    self.assertEqual(list(path.parent.iterdir()), [path])
+
+  def test_replaces_existing_world_readable_file_with_0600_mode(self):
+    path = self.folder / "out.json"
+    path.write_text("old", encoding="utf-8")
+    path.chmod(0o644)
+
+    output_lib.write_text(path, "new")
+
+    self.assertEqual(path.read_text(encoding="utf-8"), "new")
+    self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+    self.assertEqual(list(self.folder.iterdir()), [path])
+
+  def test_cleans_up_temp_file_on_encode_or_replace_error(self):
+    path = self.folder / "out.json"
+    with self.assertRaises(UnicodeEncodeError):
+      output_lib.write_text(path, "\ud800")
+    self.assertEqual(list(self.folder.iterdir()), [])
+
+    with mock.patch.object(
+        output_lib.os, "replace", side_effect=OSError("disk full")
+    ):
+      with self.assertRaisesRegex(OSError, "disk full"):
+        output_lib.write_text(path, "payload")
     self.assertEqual(list(self.folder.iterdir()), [])
 
 

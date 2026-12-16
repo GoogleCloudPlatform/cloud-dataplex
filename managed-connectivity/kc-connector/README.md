@@ -204,6 +204,7 @@ The following table describes the flags, which are the same for every source:
 | `--output OUTPUT` | No | Path of the import file. The connector overwrites an existing file. Default: `kc_import_RUN_ID_TIME.jsonl` in the current directory, named after the ID and the time of the extraction run. Required with `--allow-empty` if the extractor writes no records, because there are then no records to read the run ID and the time from. |
 | `--max-delete-percent MAX_DELETE_PERCENT` | No | Stop if the import deletes more than this share of the existing entries; 0 to 100. Default: 20. |
 | `--allow-empty` | No | Accept an extraction that finds no objects below the source instance. If the extractor writes no records at all, also pass `--output`. The deletion check still applies. |
+| `--keep-extractor-output` | No | Keep a sanitized copy of the extractor's JSON output next to the import file (`NAME.extractor.json`, with owner-only permissions) for troubleshooting. Off by default. |
 | `--help`, `--version` | No | Print the help or the version and exit. `kc-connector run --help` also lists the requests that the connector sends to Google Cloud. |
 
 ### Output and exit status
@@ -284,10 +285,12 @@ sends nothing to one. This dependency has the following consequences:
     block, that enables `stateful_ingestion`, or that disables
     `flags.set_system_metadata`.
 *   **Output.** The connector prints the extractor's failures and warnings as
-    the extractor words them, so this text can name DataHub. When the connector
-    writes the import file, it also keeps the extractor's output next to it,
-    under the same name with the extension `.extractor.json`, and overwrites a
-    file of that name. A run that stops earlier keeps nothing.
+    the extractor words them, so this text can name DataHub. By default, the
+    connector keeps only the import file and removes the extractor's temporary
+    output. Pass `--keep-extractor-output` to keep a sanitized copy next to the
+    import file under the same name with the extension `.extractor.json`
+    (owner-only permissions, overwriting a file of that name). A run that stops
+    earlier keeps nothing.
 *   **Network.** At the start of an extraction, the extractor asks pypi.org and
     api.github.com for its latest version, and continues after 2 seconds without
     an answer. The connector switches the extractor's usage statistics off.

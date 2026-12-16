@@ -104,10 +104,15 @@ jobs:
           import google.auth
           import kc_connector
           from kc_connector.core import datahub_runner
+          from packaging import version
           import pymongo
           import yaml
 
           datahub_runner.check_version(datahub_runner.installed_version())
+          dnspython_ver = version.Version(importlib.metadata.version("dnspython"))
+          assert dnspython_ver >= version.Version("2.9.2"), (
+              f"Expected dnspython>=2.9.2, got {dnspython_ver}"
+          )
           recipe = pathlib.Path(kc_connector.__path__[0]) / "recipes" / "mongodb.yaml"
           assert recipe.is_file(), f"Missing packaged recipe: {recipe}"
           assert "site-packages" in str(recipe), f"Expected non-editable install: {recipe}"
@@ -115,5 +120,36 @@ jobs:
           license_files = [p for p in (dist.files or ()) if p.name == "LICENSE"]
           assert license_files, "LICENSE missing from installed wheel dist-info"
           assert source_registry.source_registry.get("mongodb") is not None
-          print("Smoke OK:", kc_connector.__version__, datahub_runner.installed_version())
+          print(
+              "Smoke OK:",
+              kc_connector.__version__,
+              datahub_runner.installed_version(),
+              f"dnspython={dnspython_ver}",
+          )
+          EOF
+
+      - name: Verify locked install with uv sync --frozen
+        working-directory: managed-connectivity/kc-connector
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/kc-uv-venv
+        run: |
+          uv sync --frozen --no-dev --extra mongodb
+          "${RUNNER_TEMP}/kc-uv-venv/bin/kc-connector" --version
+          "${RUNNER_TEMP}/kc-uv-venv/bin/python" - <<'EOF'
+          import importlib.metadata
+          from datahub.ingestion.source import source_registry
+          from kc_connector.core import datahub_runner
+          from packaging import version
+
+          datahub_runner.check_version(datahub_runner.installed_version())
+          dnspython_ver = version.Version(importlib.metadata.version("dnspython"))
+          assert dnspython_ver >= version.Version("2.9.2"), (
+              f"Expected dnspython>=2.9.2, got {dnspython_ver}"
+          )
+          assert source_registry.source_registry.get("mongodb") is not None
+          print(
+              "uv sync --frozen OK:",
+              datahub_runner.installed_version(),
+              f"dnspython={dnspython_ver}",
+          )
           EOF

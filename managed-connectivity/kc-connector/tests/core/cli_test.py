@@ -14,7 +14,7 @@
 
 """Tests of the command line."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 import contextlib
 import datetime
 import io
@@ -329,8 +329,8 @@ class CliTest(CliTestCase):
   def test_chained_exception_traceback_redacts_secrets_in_cause(self):
     uri = self.recipe["source"]["config"]["connect_uri"]
 
-    def raise_chained(recipe, output_path):
-      del recipe, output_path
+    def raise_chained(recipe, output_path, secrets=()):
+      del recipe, output_path, secrets
       try:
         raise ValueError(f"inner {uri} Bearer inner-oauth-token")
       except ValueError as cause:
@@ -350,6 +350,49 @@ class CliTest(CliTestCase):
         stderr.splitlines()[-1],
         r"^failed: The connector ran into an error of its own \(RuntimeError\)",
     )
+
+  def test_refusal_error_redacts_recipe_secrets_and_tokens_in_cli(self):
+    uri = self.recipe["source"]["config"]["connect_uri"]
+    fake_oauth_token = "ya29" + ".a0AfH6SM_refusal_tok"
+
+    def refuse_from_target(*unused_args, **unused_kwargs):
+      raise run_lib.errors.RefusalError(
+          f"target rejected {uri} with Bearer secret-bearer",
+          details=(f"detail password=not-a-real-password {fake_oauth_token}",),
+      )
+
+    with mock.patch.object(
+        run_lib.gcp,
+        "project_number",
+        autospec=True,
+        side_effect=refuse_from_target,
+    ):
+      status, stdout, stderr = self.main(*self.run_arguments())
+
+    self.assertEqual(status, 1)
+    for leaked in (
+        uri,
+        "not-a-real-password",
+        "secret-bearer",
+        fake_oauth_token,
+    ):
+      self.assertNotIn(leaked, stdout)
+      self.assertNotIn(leaked, stderr)
+    self.assertIn("detail password=*** ***", stdout)
+    self.assertIn("refused: target rejected *** with Bearer ***", stderr)
+
+  def test_keep_extractor_output_flag_is_opt_in(self):
+    kept = self.output.with_suffix(".extractor.json")
+
+    status, _, stderr = self.main(*self.run_arguments())
+    self.assertEqual((status, stderr), (0, ""))
+    self.assertFalse(kept.exists())
+
+    status, _, stderr = self.main(
+        *self.run_arguments("--keep-extractor-output")
+    )
+    self.assertEqual((status, stderr), (0, ""))
+    self.assertTrue(kept.is_file())
 
 
 class SigtermTest(CliTestCase):
@@ -376,10 +419,13 @@ class SigtermTest(CliTestCase):
     self.received.append(signal_number)
 
   def terminate(
-      self, recipe: Mapping[str, Any], output_path: pathlib.Path
+      self,
+      recipe: Mapping[str, Any],
+      output_path: pathlib.Path,
+      secrets: Sequence[str] = (),
   ) -> extraction.Extraction:
     """Stands in for an extraction during which SIGTERM arrives twice."""
-    del recipe  # Not needed.
+    del recipe, secrets  # Not needed.
     self.work_folders.append(output_path.parent)
     try:
       signal.raise_signal(signal.SIGTERM)
@@ -390,19 +436,26 @@ class SigtermTest(CliTestCase):
     raise AssertionError("SIGTERM did not stop the extraction")
 
   def extract(
-      self, recipe: Mapping[str, Any], output_path: pathlib.Path
+      self,
+      recipe: Mapping[str, Any],
+      output_path: pathlib.Path,
+      secrets: Sequence[str] = (),
   ) -> extraction.Extraction:
     """Stands in for an extraction; records the handler of SIGTERM."""
+    del secrets  # Not needed.
     self.handlers_during_the_run.append(signal.getsignal(signal.SIGTERM))
     datahub = testing_support.FakeDatahub(testing_support.mongodb_records())
     return datahub(recipe, output_path)
 
   def extract_with_sigterm(
-      self, recipe: Mapping[str, Any], output_path: pathlib.Path
+      self,
+      recipe: Mapping[str, Any],
+      output_path: pathlib.Path,
+      secrets: Sequence[str] = (),
   ) -> extraction.Extraction:
     """Stands in for an extraction that goes on after a SIGTERM."""
     signal.raise_signal(signal.SIGTERM)
-    return self.extract(recipe, output_path)
+    return self.extract(recipe, output_path, secrets)
 
   def test_sigterm_is_exit_status_1_and_ends_with_the_line_of_an_interrupt(
       self,

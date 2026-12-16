@@ -25,7 +25,10 @@ variables. This module also covers a value that is written into the recipe
 file, as well as bearer and OAuth access tokens in unexpected tracebacks.
 """
 
+import base64
+import binascii
 from collections.abc import Mapping, Sequence
+import json
 import re
 from typing import Any
 import urllib.parse
@@ -36,10 +39,14 @@ MASK = "***"
 # A shorter value is not replaced: replacing every occurrence of a few
 # characters would garble the text.
 _MIN_CHARS = 4
+# Individual lines extracted from multiline secrets (such as PEM keys) must be
+# at least this long to avoid masking common short words.
+_MIN_MULTILINE_LINE_CHARS = 8
 _USER_INFO_KEY_SUFFIXES = ("user.info", "user_info")
 _HOST_PORT_KEY_SUFFIXES = ("host_port",)
 _JDBC_SECRET_KEY_MARKERS = (
     "PASS",
+    "PWD",
     "SECRET",
     "TOKEN",
     "TRUSTSTORE",
@@ -48,10 +55,31 @@ _JDBC_SECRET_KEY_MARKERS = (
     "CRED",
     "AUTH",
 )
+# Narrower markers for URL query parameters so non-secret connection options
+# such as `authSource=admin` or `authMechanism=SCRAM-SHA-256` are not masked.
+_URL_QUERY_SECRET_KEY_MARKERS = (
+    "PASS",
+    "PWD",
+    "SECRET",
+    "TOKEN",
+    "CRED",
+    "APIKEY",
+    "API_KEY",
+    "ACCESS_KEY",
+    "PRIVATE_KEY",
+)
 _AUTHORITY_END_RE = re.compile(r"[/?#\s]")
 _MULTI_URL_SPLIT_RE = re.compile(r",\s*(?=[A-Za-z][A-Za-z0-9+.-]*://)")
 _BEARER_TOKEN_RE = re.compile(
     r"\b(Bearer)([ \t]+)[^\s'\"`,;)}\]]+", re.IGNORECASE
+)
+_AUTH_HEADER_BASIC_RE = re.compile(
+    r"(\bAuthorization['\"]?[ \t]*[:=][ \t]*['\"]?Basic)([ \t]+)"
+    r"[^\s'\"`,;)}\]]+",
+    re.IGNORECASE,
+)
+_STANDALONE_BASIC_RE = re.compile(
+    r"\b(Basic)([ \t]+)([A-Za-z0-9+/=]{4,})", re.IGNORECASE
 )
 _GOOGLE_OAUTH_TOKEN_RE = re.compile(
     r"(?<![A-Za-z0-9])ya29\.[A-Za-z0-9._~+/-]+=*"
@@ -140,7 +168,10 @@ def _collect_mapping(
 def _collect_url_secrets(value: Any, found: set[str]) -> None:
   """Adds only embedded URL credentials from a printable value to `found`."""
   if isinstance(value, str):
-    for text in _url_secrets(value, strict_authority=True):
+    for text in (
+        *_url_secrets(value, strict_authority=True),
+        *url_query_secrets(value),
+    ):
       if len(text) >= _MIN_CHARS:
         found.add(text)
   elif isinstance(value, Mapping):
@@ -170,7 +201,12 @@ def _collect(
 ) -> None:
   """Adds the strings in a value of the recipe to `found`."""
   if isinstance(value, str):
-    extras = [*_url_secrets(value), *_jdbc_prop_secrets(value)]
+    extras = [
+        *_url_secrets(value),
+        *url_query_secrets(value),
+        *_jdbc_prop_secrets(value),
+        *_multiline_variants(value),
+    ]
     if split_user_info:
       extras.extend(_user_info_secrets(value))
     if split_host_port:
@@ -239,10 +275,17 @@ def _user_info_secrets(value: str) -> Sequence[str]:
 
 def _jdbc_prop_secrets(value: str) -> Sequence[str]:
   """Returns sensitive values from semicolon-delimited JDBC properties."""
-  if "=" not in value or "://" in value:
+  if "=" not in value:
     return ()
+  entries = value.split(";")
+  is_url_prefix = "://" in entries[0]
+  if is_url_prefix:
+    # Skip the URL scheme/host prefix before the first semicolon.
+    if len(entries) < 2:
+      return ()
+    entries = entries[1:]
   secrets: list[str] = []
-  for entry in value.split(";"):
+  for entry in entries:
     prop_key, separator, prop_value = entry.partition("=")
     if not separator:
       continue
@@ -254,9 +297,63 @@ def _jdbc_prop_secrets(value: str) -> Sequence[str]:
     if cleaned_value and any(
         marker in key_upper for marker in _JDBC_SECRET_KEY_MARKERS
     ):
-      secrets.append(cleaned_value)
-      secrets.append(urllib.parse.unquote(cleaned_value))
+      candidates = [cleaned_value]
+      if is_url_prefix:
+        for delimiter in ("?", "#"):
+          if delimiter in cleaned_value:
+            prefix = cleaned_value.partition(delimiter)[0].strip()
+            if prefix:
+              candidates.append(prefix)
+      for candidate in candidates:
+        secrets.append(candidate)
+        secrets.append(urllib.parse.unquote(candidate))
   return secrets
+
+
+def url_query_secrets(value: str) -> Sequence[str]:
+  """Returns sensitive parameter values from URL query strings."""
+  if "://" not in value or "?" not in value:
+    return ()
+  secrets: list[str] = []
+  for url in _MULTI_URL_SPLIT_RE.split(value):
+    try:
+      query = urllib.parse.urlsplit(url).query
+    except ValueError:
+      # Fallback for URLs with unescaped `[` or `]` in credentials.
+      query = url.partition("?")[2].partition("#")[0]
+    if not query:
+      continue
+    for part in query.split("&"):
+      raw_key, sep, raw_val = part.partition("=")
+      if not sep or not raw_val:
+        continue
+      key_norm = urllib.parse.unquote_plus(raw_key).strip().upper().replace(
+          "-", "_"
+      )
+      if any(marker in key_norm for marker in _URL_QUERY_SECRET_KEY_MARKERS):
+        unquoted = urllib.parse.unquote(raw_val)
+        unquoted_plus = urllib.parse.unquote_plus(raw_val)
+        for candidate in (
+            raw_val,
+            unquoted,
+            unquoted_plus,
+            urllib.parse.quote(unquoted, safe=""),
+        ):
+          if candidate and candidate not in secrets:
+            secrets.append(candidate)
+  return secrets
+
+
+def _multiline_variants(value: str) -> Sequence[str]:
+  """Returns escaped forms and substantial lines of a multiline secret."""
+  if "\n" not in value and "\r" not in value:
+    return ()
+  variants: list[str] = [repr(value)[1:-1], json.dumps(value)[1:-1]]
+  for line in value.splitlines():
+    stripped = line.strip()
+    if len(stripped) >= _MIN_MULTILINE_LINE_CHARS:
+      variants.append(stripped)
+  return variants
 
 
 def _extract_user_info_secrets(user_info: str) -> Sequence[str]:
@@ -336,16 +433,40 @@ def redact(text: str, secrets: Sequence[str]) -> str:
   return text
 
 
+def _is_basic_credentials_token(token: str) -> bool:
+  """Returns whether `token` base64-decodes to `user:password` credentials."""
+  remainder = len(token) % 4
+  if remainder == 1 or (remainder != 0 and "=" in token):
+    return False
+  padded = token + ("=" * ((4 - remainder) % 4))
+  try:
+    decoded = base64.b64decode(padded, validate=True).decode("utf-8")
+  except (binascii.Error, UnicodeDecodeError, ValueError):
+    return False
+  return ":" in decoded and all(
+      ch.isprintable() and ch not in "\r\n" for ch in decoded
+  )
+
+
+def _replace_standalone_basic(match: re.Match[str]) -> str:
+  if _is_basic_credentials_token(match.group(3)):
+    return f"{match.group(1)}{match.group(2)}{MASK}"
+  return match.group(0)
+
+
 def redact_bearer_tokens(text: str) -> str:
-  """Masks OAuth Bearer tokens and Google OAuth access tokens in `text`.
+  """Masks HTTP Bearer/Basic auth credentials and Google OAuth tokens in `text`.
 
   Args:
     text: Text that may contain HTTP authorization headers or access tokens.
 
   Returns:
-    The text with Bearer token values and `ya29.*` tokens replaced by `***`.
+    The text with Bearer/Basic credentials and `ya29.*` tokens replaced by
+    `***`.
   """
   text = _BEARER_TOKEN_RE.sub(rf"\1\2{MASK}", text)
+  text = _AUTH_HEADER_BASIC_RE.sub(rf"\1\2{MASK}", text)
+  text = _STANDALONE_BASIC_RE.sub(_replace_standalone_basic, text)
   return _GOOGLE_OAUTH_TOKEN_RE.sub(MASK, text)
 
 

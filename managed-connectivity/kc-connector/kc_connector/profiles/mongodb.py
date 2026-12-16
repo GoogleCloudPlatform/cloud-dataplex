@@ -93,10 +93,11 @@ class MongoDbProfile(model.Profile):
       "enableSchemaInference",
       "schemaSamplingSize",
   )
-  # DataHub quotes `env` in every dataset URN of its messages. It is one of
-  # DataHub's fixed environment names, not a secret. The profile does not read
-  # it, and nothing of it is written to an entry.
-  printable_settings = ("env",)
+  # DataHub quotes `env` in every dataset URN of its messages. Neither `env` nor
+  # `options.uuidRepresentation` (defaulting to `standard` in the recipe
+  # template) is a secret; marking them printable keeps common words out of
+  # secret redaction.
+  printable_settings = ("env", "options.uuidRepresentation")
   recipe_rules = (
       model.RecipeRule(
           setting="platform",

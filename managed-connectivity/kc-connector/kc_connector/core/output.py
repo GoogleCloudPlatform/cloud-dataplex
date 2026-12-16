@@ -61,6 +61,40 @@ def default_name(run_id: str, last_observed_ms: int) -> str:
   return f"kc_import_{safe_run_id}_{extraction_time(last_observed_ms)}.jsonl"
 
 
+def write_text(path: pathlib.Path, content: str) -> None:
+  """Writes UTF-8 text atomically with owner-only (`0o600`) permissions.
+
+  Args:
+    path: Destination file path. Replaces any existing file atomically.
+    content: Complete text to write.
+
+  Raises:
+    OSError: The file could not be written.
+    UnicodeEncodeError: `content` is not valid UTF-8 text.
+  """
+  temporary = None
+  try:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        newline="\n",
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        delete=False,
+    ) as f:
+      temporary = pathlib.Path(f.name)
+      f.write(content)
+      f.flush()
+      os.fsync(f.fileno())
+    os.replace(temporary, path)
+    temporary = None
+  finally:
+    if temporary is not None:
+      temporary.unlink(missing_ok=True)
+
+
 def write(path: pathlib.Path, lines: Iterable[str]) -> None:
   """Writes the lines to a file that appears only when it is complete.
 

@@ -190,6 +190,14 @@ def build_parser() -> argparse.ArgumentParser:
       action="store_true",
       help="accept an extraction with no objects below the top level",
   )
+  run.add_argument(
+      "--keep-extractor-output",
+      action="store_true",
+      help=(
+          "keep a sanitized copy of the extractor's JSON output next to the"
+          " import file (owner-only permissions)"
+      ),
+  )
   return parser
 
 
@@ -235,6 +243,7 @@ def main(
       output=args.output,
       max_delete_percent=args.max_delete_percent,
       allow_empty=args.allow_empty,
+      keep_extractor_output=args.keep_extractor_output,
   )
   secrets: list[str] = []
   try:
@@ -242,8 +251,8 @@ def main(
       run_lib.run(options, environment(), secrets_out=secrets)
   except errors.RefusalError as e:
     for line in e.details:
-      _say(line)
-    _end("refused", str(e))
+      _say(redaction.redact_traceback(line, secrets))
+    _end("refused", redaction.redact_traceback(str(e), secrets))
     return EXIT_REFUSED
   except KeyboardInterrupt:
     _end(

@@ -206,7 +206,7 @@ def client(http: FakeHttp, lines: list[str] | None = None) -> gcp.Client:
           headers={"authorization": "Bearer adc-token"},
       ),
   )
-  return gcp.Client(credentials, urlopen=http)
+  return gcp.Client(credentials, urlopen=http, sleep=lambda _: None)
 
 
 class FakeDatahub:
@@ -235,6 +235,7 @@ class FakeDatahub:
     """
     self._error = error
     self.recipes: list[Mapping[str, Any]] = []
+    self.secrets: list[tuple[str, ...]] = []
     self._records = list(records)
     self._warnings = tuple(warnings)
     self._failures = tuple(failures)
@@ -243,9 +244,13 @@ class FakeDatahub:
     )
 
   def __call__(
-      self, recipe: Mapping[str, Any], output_path: pathlib.Path
+      self,
+      recipe: Mapping[str, Any],
+      output_path: pathlib.Path,
+      secrets: Sequence[str] = (),
   ) -> extraction.Extraction:
     self.recipes.append(recipe)
+    self.secrets.append(tuple(secrets))
     output_path.write_text(json.dumps(self._records), encoding="utf-8")
     if self._error is not None:
       raise self._error

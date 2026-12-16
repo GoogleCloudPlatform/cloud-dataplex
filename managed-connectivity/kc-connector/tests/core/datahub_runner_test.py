@@ -19,6 +19,7 @@ the few names that the connector uses of DataHub 1.7.0.17. What the real
 package does was seen in runs that are not part of the tests.
 """
 
+import logging
 import os
 import pathlib
 import sys
@@ -108,6 +109,8 @@ class _FakeDatahub:
     self.created = []
     self.ran = 0
     self.masking_switched_on = 0
+    self.registered_secrets: list[dict[str, str]] = []
+    self.on_run = None
     self.recipe = {"source": {"type": "mongodb", "config": {}}}
     self.load_error = None
     self.create_error = None
@@ -138,6 +141,8 @@ class _FakeDatahub:
         fake.telemetry_when_imported = os.environ.get(
             "DATAHUB_TELEMETRY_ENABLED"
         )
+        if fake.on_run is not None:
+          fake.on_run()
         if fake.run_error is not None:
           raise fake.run_error
 
@@ -150,12 +155,23 @@ class _FakeDatahub:
     def initialize_secret_masking():
       fake.masking_switched_on += 1
 
+    class SecretRegistry:
+      """Stands in for DataHub's SecretRegistry."""
+
+      @classmethod
+      def get_instance(cls):
+        return cls()
+
+      def register_secrets_batch(self, secrets):
+        fake.registered_secrets.append(dict(secrets))
+
     names = (
         "datahub",
         "datahub.configuration",
         "datahub.configuration.config_loader",
         "datahub.masking",
         "datahub.masking.bootstrap",
+        "datahub.masking.secret_registry",
         "datahub.ingestion",
         "datahub.ingestion.run",
         "datahub.ingestion.run.pipeline",
@@ -170,6 +186,9 @@ class _FakeDatahub:
     )
     self.modules["datahub.masking.bootstrap"].initialize_secret_masking = (
         initialize_secret_masking
+    )
+    self.modules["datahub.masking.secret_registry"].SecretRegistry = (
+        SecretRegistry
     )
     self.modules["datahub.ingestion.run.pipeline"].Pipeline = Pipeline
 
@@ -977,6 +996,122 @@ class RunTest(DatahubRunnerTestCase):
         self.run_datahub()
 
         self.assertEqual(self.datahub.telemetry_when_imported, "false")
+
+  def test_registers_inline_secrets_with_datahub_secret_registry(self):
+    datahub_runner.run(
+        self.datahub.recipe,
+        self.output_path,
+        secrets=("inline-secret-pw", "mongodb://u:inline-secret-pw@h"),
+    )
+
+    self.assertEqual(
+        self.datahub.registered_secrets,
+        [{
+            "KC_CONNECTOR_SECRET_0": "inline-secret-pw",
+            "KC_CONNECTOR_SECRET_1": "mongodb://u:inline-secret-pw@h",
+        }],
+    )
+
+  def test_logging_filter_redacts_driver_logs_and_exceptions_during_run(self):
+    records: list[tuple[str, str | None]] = []
+
+    class _CaptureHandler(logging.Handler):
+
+      def emit(self, record: logging.LogRecord) -> None:
+        records.append((record.getMessage(), record.exc_text))
+
+    root = logging.getLogger()
+    handler = _CaptureHandler()
+    root.addHandler(handler)
+    self.addCleanup(root.removeHandler, handler)
+    driver_logger = logging.getLogger("kc_connector.test_driver")
+
+    def log_during_run():
+      driver_logger.warning(
+          "connecting with %s and Bearer secret-tok", "inline-secret-pw"
+      )
+      try:
+        raise ValueError("bad creds inline-secret-pw")
+      except ValueError:
+        driver_logger.exception("driver failed for %s", "inline-secret-pw")
+
+    self.datahub.on_run = log_during_run
+
+    datahub_runner.run(
+        self.datahub.recipe,
+        self.output_path,
+        secrets=("inline-secret-pw",),
+    )
+
+    self.assertEqual(len(records), 2)
+    self.assertEqual(records[0][0], "connecting with *** and Bearer ***")
+    self.assertEqual(records[1][0], "driver failed for ***")
+    self.assertIsNotNone(records[1][1])
+    self.assertNotIn("inline-secret-pw", records[1][1])
+    self.assertIn("ValueError: bad creds ***", records[1][1])
+    # Temporary filter is removed after the run finishes.
+    self.assertEqual(handler.filters, [])
+
+  def test_logging_filter_covers_last_resort_dynamic_handlers_and_empty_secrets(
+      self,
+  ):
+    captured_dynamic: list[tuple[str, str | None]] = []
+
+    class _DynamicHandler(logging.Handler):
+
+      def emit(self, record: logging.LogRecord) -> None:
+        captured_dynamic.append((record.getMessage(), record.exc_text))
+
+    dynamic_logger = logging.getLogger("kc_connector.test_dynamic_driver")
+    dynamic_handler = _DynamicHandler()
+    self.addCleanup(dynamic_logger.removeHandler, dynamic_handler)
+
+    last_resort_filters_during_run: list[int] = []
+
+    def run_with_dynamic_handler():
+      if isinstance(logging.lastResort, logging.Handler):
+        last_resort_filters_during_run.append(len(logging.lastResort.filters))
+      dynamic_logger.addHandler(dynamic_handler)
+      # exc_info=True outside an except block yields (None, None, None).
+      dynamic_logger.warning(
+          "auth Bearer dynamic-oauth-token", exc_info=True
+      )
+
+    self.datahub.on_run = run_with_dynamic_handler
+    baseline_last_resort = (
+        len(logging.lastResort.filters)
+        if isinstance(logging.lastResort, logging.Handler)
+        else 0
+    )
+
+    datahub_runner.run(self.datahub.recipe, self.output_path, secrets=())
+
+    self.assertEqual(captured_dynamic, [("auth Bearer ***", None)])
+    self.assertEqual(dynamic_handler.filters, [])
+    if isinstance(logging.lastResort, logging.Handler):
+      self.assertEqual(
+          last_resort_filters_during_run, [baseline_last_resort + 1]
+      )
+      self.assertEqual(len(logging.lastResort.filters), baseline_last_resort)
+
+  def test_logging_filter_is_removed_when_pipeline_raises(self):
+    class _NoopHandler(logging.Handler):
+
+      def emit(self, record: logging.LogRecord) -> None:
+        del record
+
+    root = logging.getLogger()
+    handler = _NoopHandler()
+    root.addHandler(handler)
+    self.addCleanup(root.removeHandler, handler)
+    self.datahub.run_error = RuntimeError("pipeline crashed")
+
+    with self.assertRaises(errors.RefusalError):
+      datahub_runner.run(
+          self.datahub.recipe, self.output_path, secrets=("secret-pw",)
+      )
+
+    self.assertEqual(handler.filters, [])
 
 
 class DatahubVersionTest(unittest.TestCase):

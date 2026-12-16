@@ -43,8 +43,9 @@ DataHub "the extractor". Name DataHub only in the README's section
 1.  Record real DataHub output of the source: run DataHub with a recipe for the
     source and a `file` sink, as `kc_connector/core/datahub_runner.py` does.
     Read the code of DataHub's source: what it emits, what it skips, and where
-    it warns and continues. For a source that the connector already supports, a
-    run keeps the same output next to the import file, as `NAME.extractor.json`.
+    it warns and continues. For a source that the connector already supports,
+    pass `--keep-extractor-output` to keep a sanitized copy of the same output
+    next to the import file, as `NAME.extractor.json`.
 1.  Write `kc_connector/profiles/SOURCE_NAME.py` and add it to
     `kc_connector/profiles/__init__.py`. Reuse the category mapping of the
     source's category, or add one in `kc_connector/categories/`. When writing a

@@ -18,6 +18,7 @@ import unittest
 
 from kc_connector.core import recipe as recipe_lib
 from kc_connector.core import redaction
+from kc_connector.profiles import mongodb
 from tests import fake_source
 
 _PROFILE = fake_source.StreamProfile()
@@ -670,6 +671,120 @@ class RedactBearerTokensTest(unittest.TestCase):
   def test_bearer_without_token_on_same_line_is_unchanged(self):
     text = "missing Bearer\nnext_token"
     self.assertEqual(redaction.redact_bearer_tokens(text), text)
+
+  def test_masks_basic_auth_headers_without_mangling_prose(self):
+    # Base64 of "reader:hunter22" (padded) and "reader:hunter2" (unpadded).
+    basic_creds = "cmVhZGVyOmh1bnRlcjIy"
+    unpadded_creds = "cmVhZGVyOmh1bnRlcjI"
+    cases = (
+        (
+            f"Authorization: Basic {basic_creds}",
+            "Authorization: Basic ***",
+        ),
+        (
+            f"headers={{'Authorization': 'Basic {basic_creds}'}}",
+            "headers={'Authorization': 'Basic ***'}",
+        ),
+        (
+            f"rejected Basic {basic_creds} on retry",
+            "rejected Basic *** on retry",
+        ),
+        (
+            f"rejected Basic {unpadded_creds} without padding",
+            "rejected Basic *** without padding",
+        ),
+        (
+            "Basic authentication failed for user",
+            "Basic authentication failed for user",
+        ),
+    )
+    for raw, expected in cases:
+      with self.subTest(raw=raw):
+        self.assertEqual(redaction.redact_bearer_tokens(raw), expected)
+
+  def test_auth_header_basic_regex_handles_long_whitespace_linearly(self):
+    # Regression guard against quadratic backtracking on long whitespace runs.
+    text = "Authorization" + (" " * 20000) + "X"
+    self.assertEqual(redaction.redact_bearer_tokens(text), text)
+
+
+class JdbcUrlAndMultilineSecretTest(unittest.TestCase):
+
+  def test_jdbc_url_and_url_query_param_secrets_are_redacted(self):
+    recipe = {
+        "source": {
+            "type": "site",
+            "config": {
+                "site_name": "prod",
+                "jdbc_url": (
+                    "jdbc:sqlserver://db.example:1433;user=sa;"
+                    "Pwd=jdbc-secret-pw;trustStorePassword=ts-secret"
+                ),
+                "hive_url": (
+                    "jdbc:hive2://db.example:10000/default;"
+                    "password=hive-pw?token=hive-tok-1"
+                ),
+                "kv_with_url": (
+                    "password=first-prop-pw;endpoint=https://db.example"
+                ),
+                "bracket_url": (
+                    "mongodb://user:p[ssword@db.example:27017/"
+                    "?api-key=brk-key-99"
+                ),
+                "site_url": (
+                    "https://api.example/v1?token=YWJj+ZGVm=&"
+                    "password=url%2Bpass/77&authSource=admin"
+                ),
+            },
+        }
+    }
+
+    secrets = redaction.secret_texts(recipe, _SiteUrlProfile())
+    redacted = redaction.redact(
+        "failed jdbc-secret-pw ts-secret hive-pw hive-tok-1 first-prop-pw "
+        "brk-key-99 YWJj+ZGVm= url%2Bpass/77 url+pass/77 admin",
+        secrets,
+    )
+
+    self.assertEqual(
+        redacted, "failed *** *** *** *** *** *** *** *** *** admin"
+    )
+
+  def test_mongodb_template_uuid_representation_is_not_treated_as_secret(self):
+    recipe = {
+        "source": {
+            "type": "mongodb",
+            "config": {
+                "platform_instance": "shop-prod",
+                "connect_uri": "mongodb://reader:hunter22@db.example:27017",
+                "options": {"uuidRepresentation": "standard"},
+            },
+        }
+    }
+
+    secrets = redaction.secret_texts(recipe, mongodb.MongoDbProfile())
+
+    self.assertNotIn("standard", secrets)
+    self.assertIn("hunter22", secrets)
+
+  def test_multiline_secret_redacts_escaped_traceback_and_individual_lines(
+      self,
+  ):
+    secret_blob = (
+        "multiline-secret-header-line\n"
+        "secret-key-body-material-12345678\n"
+        "multiline-secret-footer-line"
+    )
+
+    secrets = _secrets(platform_instance="prod", private_key=secret_blob)
+    escaped_trace = f"ValueError: key={secret_blob!r}"
+    line_leak = "invalid key secret-key-body-material-12345678"
+
+    self.assertNotIn(
+        "secret-key-body-material-12345678",
+        redaction.redact(escaped_trace, secrets),
+    )
+    self.assertEqual(redaction.redact(line_leak, secrets), "invalid key ***")
 
 
 class RedactTracebackTest(unittest.TestCase):

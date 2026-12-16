@@ -22,7 +22,7 @@ import dataclasses
 import json
 import os
 import pathlib
-import shutil
+import stat
 import tempfile
 import unittest
 from unittest import mock
@@ -279,16 +279,59 @@ class SuccessfulRunTest(RunTestCase):
     self.assertTrue((self.folder / _DEFAULT_NAME).is_file())
     self.assertIn(f"wrote the import file {_DEFAULT_NAME}", self.printed())
 
-  def test_keeps_datahub_output_next_to_the_import_file(self):
+  def test_does_not_keep_datahub_output_by_default(self):
     self.run_connector()
+
+    self.assertEqual(sorted(self.files()), ["kc_import.jsonl"])
+    self.assertNotIn("kept the extractor's output", self.printed())
+
+  def test_keeps_sanitized_datahub_output_with_0600_when_enabled(self):
+    records = testing_support.mongodb_records()
+    # Inject credentials in externalUrl and a recipe secret in an aspect field.
+    uri = self.recipe["source"]["config"]["connect_uri"]
+    records = [
+        *records,
+        testing_support.record(
+            records[0]["entityUrn"],
+            "datasetProperties",
+            {
+                "name": "orders",
+                "externalUrl": (
+                    "https://user:ext-secret@db.example/orders"
+                    "?token=ext-query-tok&authSource=admin"
+                ),
+                "description": f"from {uri} with Bearer secret-tok",
+                "customProperties": {f"key-{uri}": "val"},
+            },
+            run_id=records[0]["systemMetadata"]["runId"],
+        ),
+    ]
+    self.datahub = testing_support.FakeDatahub(records)
+
+    self.run_connector(keep_extractor_output=True)
 
     kept = self.folder / "kc_import.extractor.json"
     self.assertEqual(
-        json.loads(kept.read_text()), testing_support.mongodb_records()
-    )
-    self.assertEqual(
         sorted(self.files()), ["kc_import.extractor.json", "kc_import.jsonl"]
     )
+    self.assertEqual(stat.S_IMODE(kept.stat().st_mode), 0o600)
+    saved_text = kept.read_text(encoding="utf-8")
+    for leaked in (
+        "ext-secret",
+        "ext-query-tok",
+        "not-a-real-password",
+        uri,
+        "secret-tok",
+    ):
+      self.assertNotIn(leaked, saved_text)
+    saved = json.loads(saved_text)
+    injected = saved[-1]["aspect"]["json"]
+    self.assertEqual(
+        injected["externalUrl"],
+        "https://db.example/orders?token=***&authSource=admin",
+    )
+    self.assertEqual(injected["description"], "from *** with Bearer ***")
+    self.assertEqual(injected["customProperties"], {"key-***": "val"})
     self.assertIn(f"kept the extractor's output as {kept}", self.lines)
 
   def test_datahub_runs_with_the_recipe_as_read(self):
@@ -861,9 +904,12 @@ class RefusalAfterExtractionTest(RunTestCase):
 
   def test_datahub_output_that_cannot_be_kept_is_a_warning(self):
     with mock.patch.object(
-        shutil, "copyfile", autospec=True, side_effect=OSError("disk full")
+        output_lib,
+        "write_text",
+        autospec=True,
+        side_effect=OSError("disk full"),
     ):
-      self.run_connector(bucket="my-bucket")
+      self.run_connector(bucket="my-bucket", keep_extractor_output=True)
 
     self.assertEqual(
         self.output.read_bytes(), testing_support.MONGODB_GOLDEN.read_bytes()

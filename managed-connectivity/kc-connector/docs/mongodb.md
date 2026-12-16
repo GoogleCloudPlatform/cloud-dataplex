@@ -140,7 +140,6 @@ schema fields left out, because Knowledge Catalog rejects their names or takes n
 conversion: 6 entries
 deletion check: the import deletes none of the 0 existing entries
 wrote the import file NAME.jsonl (6 entries)
-kept the extractor's output as NAME.extractor.json
 uploading the import file to gs://BUCKET/mongodb/shop-prod/TIMESTAMP/NAME.jsonl
 starting the import job JOB_ID
 to see the state of the import job, run:

@@ -799,6 +799,133 @@ class ClientTest(unittest.TestCase):
     self.assertEqual(status, 401)
     self.assertEqual(len(self.http.requests), 1)
 
+  def test_retries_transient_http_statuses_with_exponential_backoff(self):
+    attempts = 0
+    delays: list[float] = []
+
+    def flaky(request, timeout=None):
+      nonlocal attempts
+      attempts += 1
+      if attempts == 1:
+        raise urllib.error.HTTPError(
+            request.full_url,
+            429,
+            "rate limit",
+            {"Retry-After": "3"},
+            io.BytesIO(b"busy"),
+        )
+      if attempts == 2:
+        raise urllib.error.HTTPError(
+            request.full_url, 503, "unavailable", {}, io.BytesIO(b"down")
+        )
+      return self.http(request, timeout)
+
+    self.http.answer("GET", "example", {"ok": True})
+    client = gcp.Client(
+        gcp.Credentials(lambda line: None, adc=_adc),
+        urlopen=flaky,
+        sleep=delays.append,
+    )
+
+    status, body = client.request(
+        "test", "GET", "https://example.test/x", retry_transient=True
+    )
+
+    self.assertEqual((status, body), (200, b'{"ok": true}'))
+    self.assertEqual(attempts, 3)
+    self.assertEqual(delays, [3.0, 2.0])
+
+  def test_retries_transient_network_errors_up_to_limit(self):
+    attempts = 0
+    delays: list[float] = []
+
+    def always_resets(request, timeout=None):
+      del request, timeout
+      nonlocal attempts
+      attempts += 1
+      raise http.client.RemoteDisconnected("reset")
+
+    client = gcp.Client(
+        gcp.Credentials(lambda line: None, adc=_adc),
+        urlopen=always_resets,
+        sleep=delays.append,
+    )
+
+    with self.assertRaisesRegex(
+        errors.RefusalError, "got no complete response"
+    ):
+      client.request(
+          "test", "GET", "https://example.test/x", retry_transient=True
+      )
+
+    self.assertEqual(attempts, 4)
+    self.assertEqual(delays, [1.0, 2.0, 4.0])
+
+  def test_does_not_retry_non_transient_client_errors(self):
+    attempts = 0
+    delays: list[float] = []
+
+    def forbidden(request, timeout=None):
+      del timeout
+      nonlocal attempts
+      attempts += 1
+      raise urllib.error.HTTPError(
+          request.full_url, 403, "forbidden", {}, io.BytesIO(b"denied")
+      )
+
+    client = gcp.Client(
+        gcp.Credentials(lambda line: None, adc=_adc),
+        urlopen=forbidden,
+        sleep=delays.append,
+    )
+
+    status, _ = client.request(
+        "test", "GET", "https://example.test/x", retry_transient=True
+    )
+
+    self.assertEqual(status, 403)
+    self.assertEqual(attempts, 1)
+    self.assertEqual(delays, [])
+
+  def test_retry_after_clamps_large_values_and_ignores_invalid_values(self):
+    cases = (
+        ("nan", 1.0),
+        ("inf", 1.0),
+        ("-5", 1.0),
+        ("120", 30.0),
+        ("Wed, 21 Oct 2026 07:28:00 GMT", 1.0),
+    )
+    for header_value, expected_delay in cases:
+      with self.subTest(retry_after=header_value):
+        attempts = 0
+        delays: list[float] = []
+
+        def flaky(request, timeout=None, header=header_value):
+          nonlocal attempts
+          attempts += 1
+          if attempts == 1:
+            raise urllib.error.HTTPError(
+                request.full_url,
+                429,
+                "busy",
+                {"Retry-After": header},
+                io.BytesIO(b"busy"),
+            )
+          return self.http(request, timeout)
+
+        self.http.answer("GET", "example", {"ok": True})
+        client = gcp.Client(
+            gcp.Credentials(lambda line: None, adc=_adc),
+            urlopen=flaky,
+            sleep=delays.append,
+        )
+
+        status, _ = client.request(
+            "test", "GET", "https://example.test/x", retry_transient=True
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(delays, [expected_delay])
+
 
 class ApiTest(unittest.TestCase):
 
@@ -1138,6 +1265,93 @@ class ApiTest(unittest.TestCase):
         "https://dataplex.googleapis.com/v1/projects/example-project/locations"
         "/us-central1/metadataJobs?metadataJobId=job-1",
     )
+
+  def test_job_creation_refuses_http_200_operation_with_error_payload(self):
+    self.http.answer(
+        "POST",
+        "metadataJobs",
+        {
+            "name": (
+                "projects/example-project/locations/us-central1/operations/1"
+            ),
+            "done": True,
+            "error": {"code": 3, "message": "Invalid import scope"},
+        },
+    )
+
+    with self.assertRaisesRegex(
+        errors.RefusalError,
+        r"Could not create the import job job-1.*operation error: Invalid"
+        r" import scope.*nothing was imported\.",
+    ):
+      gcp.create_import_job(self.client, _GROUP, "job-1", {"type": "IMPORT"})
+
+  def test_job_creation_refuses_non_dict_or_messageless_operation_error(self):
+    for error_payload in ("fatal error", {"code": 13}):
+      with self.subTest(error=error_payload):
+        self.http.answer("POST", "metadataJobs", {"error": error_payload})
+        with self.assertRaisesRegex(
+            errors.RefusalError, r"operation error:.*nothing was imported\."
+        ):
+          gcp.create_import_job(
+              self.client, _GROUP, "job-1", {"type": "IMPORT"}
+          )
+
+  def test_job_creation_does_not_retry_http_503(self):
+    attempts = 0
+    delays: list[float] = []
+
+    def unavailable(request, timeout=None):
+      del timeout
+      nonlocal attempts
+      attempts += 1
+      raise urllib.error.HTTPError(
+          request.full_url, 503, "down", {}, io.BytesIO(b"down")
+      )
+
+    client = gcp.Client(
+        gcp.Credentials(lambda line: None, adc=_adc),
+        urlopen=unavailable,
+        sleep=delays.append,
+    )
+
+    with self.assertRaisesRegex(errors.RefusalError, "HTTP 503"):
+      gcp.create_import_job(client, _GROUP, "job-1", {"type": "IMPORT"})
+
+    self.assertEqual(attempts, 1)
+    self.assertEqual(delays, [])
+
+  def test_job_creation_refuses_invalid_json_in_http_200_response(self):
+    self.http.answer("POST", "metadataJobs", b"not-json")
+
+    with self.assertRaisesRegex(errors.RefusalError, "not valid JSON"):
+      gcp.create_import_job(self.client, _GROUP, "job-1", {"type": "IMPORT"})
+
+  def test_list_and_upload_retry_transient_503_before_succeeding(self):
+    attempts = {"GET": 0, "POST": 0}
+    delays: list[float] = []
+
+    def flaky(request, timeout=None):
+      method = request.get_method()
+      attempts[method] += 1
+      if attempts[method] == 1:
+        raise urllib.error.HTTPError(
+            request.full_url, 503, "unavailable", {}, io.BytesIO(b"retry")
+        )
+      return self.http(request, timeout)
+
+    self.http.answer("GET", r"/entries\?", {"entries": [{"name": "e1"}]})
+    self.http.answer("POST", "storage", {})
+    client = gcp.Client(
+        gcp.Credentials(lambda line: None, adc=_adc),
+        urlopen=flaky,
+        sleep=delays.append,
+    )
+
+    self.assertEqual(gcp.list_entries(client, _GROUP), [{"name": "e1"}])
+    gcp.upload(client, "bucket", "a/b.jsonl", _FILE)
+    self.assertEqual(attempts, {"GET": 2, "POST": 2})
+    self.assertEqual(delays, [1.0, 1.0])
 
 
 if __name__ == "__main__":

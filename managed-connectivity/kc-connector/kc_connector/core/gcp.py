@@ -28,9 +28,11 @@ from collections.abc import Callable, Mapping, MutableMapping, Sequence
 import dataclasses
 import http.client
 import json
+import math
 import pathlib
 import re
 import shlex
+import time
 import types
 from typing import Any
 import urllib.error
@@ -53,6 +55,11 @@ _MAX_ERROR_TEXT_CHARS = 500
 # One request tries at most this many access tokens: the first one, and one
 # refresh of the Application Default Credentials after HTTP 401.
 _MAX_TOKENS_PER_REQUEST = 2
+# Transient HTTP statuses and bounded exponential backoff for idempotent calls.
+_RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
+_MAX_TRANSIENT_ATTEMPTS = 4
+_INITIAL_BACKOFF_S = 1.0
+_MAX_RETRY_AFTER_S = 30.0
 _DATAPLEX = "https://dataplex.googleapis.com/v1"
 _RESOURCE_MANAGER = "https://cloudresourcemanager.googleapis.com/v1"
 _STORAGE_UPLOAD = "https://storage.googleapis.com/upload/storage/v1"
@@ -330,15 +337,18 @@ class Client:
       self,
       credentials: Credentials,
       urlopen: Callable[..., Any] = urllib.request.urlopen,
+      sleep: Callable[[float], None] = time.sleep,
   ):
     """Initializes the instance.
 
     Args:
       credentials: Supplies the authentication headers for each request.
       urlopen: Opens a request, as urllib.request.urlopen does.
+      sleep: Sleeps between transient retries, as time.sleep does.
     """
     self._credentials = credentials
     self._urlopen = urlopen
+    self._sleep = sleep
 
   def request(
       self,
@@ -348,6 +358,8 @@ class Client:
       body: bytes | None = None,
       content_type: str = "application/json",
       if_no_response: str = _RUN_AGAIN,
+      *,
+      retry_transient: bool = False,
   ) -> tuple[int, bytes]:
     """Sends one request.
 
@@ -358,6 +370,9 @@ class Client:
       body: The request body, if any.
       content_type: The content type of the body.
       if_no_response: What the user should do if no response arrives.
+      retry_transient: Whether to retry transient HTTP 429/5xx responses and
+        transport errors with bounded exponential backoff. Use only for
+        idempotent requests.
 
     Returns:
       (HTTP status, response body). A status of 400 or above is returned, not
@@ -367,8 +382,10 @@ class Client:
       errors.RefusalError: No response was received, or there are no usable
         credentials.
     """
-    status, response_body = 401, b""
-    for attempt in range(_MAX_TOKENS_PER_REQUEST):
+    max_attempts = _MAX_TRANSIENT_ATTEMPTS if retry_transient else 1
+    token_refreshes = 0
+    transient_attempt = 0
+    while True:
       headers: dict[str, str] = {}
       token = self._credentials.apply(headers)
       if body is not None:
@@ -376,21 +393,53 @@ class Client:
       request = urllib.request.Request(
           url, data=body, method=method, headers=headers
       )
+      retry_after: float | None = None
       try:
         with self._urlopen(request, timeout=_HTTP_TIMEOUT_S) as response:
           return response.status, response.read()
       except urllib.error.HTTPError as e:
         status, response_body = e.code, _error_body(e)
+        retry_after = _retry_after_seconds(e)
       except (urllib.error.URLError, http.client.HTTPException, OSError) as e:
+        if transient_attempt + 1 < max_attempts:
+          self._sleep(_INITIAL_BACKOFF_S * (2**transient_attempt))
+          transient_attempt += 1
+          continue
         raise errors.RefusalError(
             f"The request to Google Cloud to {what} got no complete response"
             f" ({e}). {if_no_response}"
         ) from e
-      if status != 401 or attempt + 1 == _MAX_TOKENS_PER_REQUEST:
-        break
-      if self._credentials.token_after_rejection(token) is None:
-        break
-    return status, response_body
+      if status == 401 and token_refreshes + 1 < _MAX_TOKENS_PER_REQUEST:
+        if self._credentials.token_after_rejection(token) is not None:
+          token_refreshes += 1
+          continue
+      if (
+          status in _RETRYABLE_STATUSES
+          and transient_attempt + 1 < max_attempts
+      ):
+        delay = _INITIAL_BACKOFF_S * (2**transient_attempt)
+        if retry_after is not None:
+          delay = max(delay, retry_after)
+        self._sleep(delay)
+        transient_attempt += 1
+        continue
+      return status, response_body
+
+
+def _retry_after_seconds(error: urllib.error.HTTPError) -> float | None:
+  """Parses a numeric Retry-After header, clamped to `_MAX_RETRY_AFTER_S`."""
+  if error.headers is None:
+    return None
+  raw = error.headers.get("Retry-After")
+  if not raw:
+    return None
+  try:
+    seconds = float(raw.strip())
+  except ValueError:
+    return None
+  if not math.isfinite(seconds) or seconds < 0:
+    return None
+  return min(seconds, _MAX_RETRY_AFTER_S)
 
 
 def _error_body(error: urllib.error.HTTPError) -> bytes:
@@ -479,7 +528,10 @@ def project_number(client: Client, project: str) -> str:
     return project
   what = f"look up the number of project {project}"
   status, body = client.request(
-      what, "GET", f"{_RESOURCE_MANAGER}/projects/{_quote(project)}"
+      what,
+      "GET",
+      f"{_RESOURCE_MANAGER}/projects/{_quote(project)}",
+      retry_transient=True,
   )
   if status != 200:
     raise errors.RefusalError(
@@ -521,7 +573,7 @@ def list_entries(client: Client, entry_group: EntryGroup) -> Sequence[Any]:
   page_token = ""
   while True:
     url = base + (f"&pageToken={_quote(page_token)}" if page_token else "")
-    status, body = client.request(what, "GET", url)
+    status, body = client.request(what, "GET", url, retry_transient=True)
     if status != 200:
       raise _list_failure(what, status, body, entry_group)
     page = _json(what, body)
@@ -598,7 +650,12 @@ def upload(
         " uploaded or imported."
     ) from e
   status, body = client.request(
-      what, "POST", url, content, "application/octet-stream"
+      what,
+      "POST",
+      url,
+      content,
+      "application/octet-stream",
+      retry_transient=True,
   )
   if status != 200:
     advice = _advice(
@@ -659,5 +716,20 @@ def create_import_job(
     raise errors.RefusalError(
         f"{_failure(what, status, body)} The import file was uploaded and"
         f" nothing was imported.{advice}"
+    )
+  operation = _json(what, body)
+  operation_error = operation.get("error")
+  if operation_error:
+    raw_message = (
+        operation_error.get("message")
+        if isinstance(operation_error, Mapping)
+        else operation_error
+    )
+    text = " ".join(str(raw_message or operation_error).split())[
+        :_MAX_ERROR_TEXT_CHARS
+    ]
+    raise errors.RefusalError(
+        f"Could not {what} (operation error: {text}). The import file was"
+        " uploaded and nothing was imported."
     )
   return f"{parent}/metadataJobs/{job_id}"

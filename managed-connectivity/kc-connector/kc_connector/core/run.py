@@ -32,9 +32,9 @@ uploaded or imported before the last step.
 from collections.abc import Callable, Mapping, MutableSequence, Sequence
 import dataclasses
 import datetime
+import json
 import os
 import pathlib
-import shutil
 import tempfile
 from typing import Any
 
@@ -51,6 +51,7 @@ from kc_connector.core import recipe as recipe_lib
 from kc_connector.core import redaction
 from kc_connector.core import schema_tree
 from kc_connector.core import target as target_lib
+from kc_connector.core import urls
 
 Say = Callable[[str], None]
 
@@ -68,6 +69,8 @@ class Options:
     max_delete_percent: The share of existing entries that the import may
       delete.
     allow_empty: Accept a result with no objects below the top level.
+    keep_extractor_output: Keep a sanitized copy of the extractor's JSON output
+      next to the import file with owner-only permissions.
   """
 
   recipe: pathlib.Path
@@ -77,6 +80,7 @@ class Options:
   output: pathlib.Path | None = None
   max_delete_percent: float = target_lib.DEFAULT_MAX_DELETE_PERCENT
   allow_empty: bool = False
+  keep_extractor_output: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
@@ -94,7 +98,8 @@ class Environment:
 
   load_recipe: Callable[[pathlib.Path], Mapping[str, Any]]
   extract: Callable[
-      [Mapping[str, Any], pathlib.Path], extraction_lib.Extraction
+      [Mapping[str, Any], pathlib.Path, Sequence[str]],
+      extraction_lib.Extraction,
   ]
   client: gcp.Client
   profiles: Mapping[str, model.Profile]
@@ -149,7 +154,8 @@ def run(
       output_lib.write(path, [import_items.dumps(item) for item in items])
       written = True
       say(f"wrote the import file {path} ({_counted(items)})")
-      _keep_datahub_output(datahub_file, path, say)
+      if options.keep_extractor_output:
+        _keep_datahub_output(datahub_file, path, secrets, say)
   except BaseException:
     # Also for an interrupt and for an error that is not a refusal.
     if path is not None and not written and path.is_file():
@@ -296,7 +302,7 @@ def _extract(
   say("running the extraction")
   try:
     extraction = environment.extract(
-        recipe_lib.for_extractor(recipe, profile), datahub_file
+        recipe_lib.for_extractor(recipe, profile), datahub_file, secrets
     )
   except errors.RefusalError as e:
     # The refusal quotes DataHub's error.
@@ -512,23 +518,87 @@ def _default_path(datahub_output: entities.DatahubOutput) -> pathlib.Path:
   )
 
 
-def _keep_datahub_output(
-    datahub_file: pathlib.Path, import_file: pathlib.Path, say: Say
-) -> None:
-  """Keeps DataHub's output next to the import file, as a record.
+def _sanitize_extractor_value(value: Any, secrets: Sequence[str]) -> Any:
+  """Sanitizes `externalUrl` credentials and redacts secrets in JSON data.
 
-  The copy is not part of any check. If it cannot be made, the run goes on
-  and says so.
+  Mutates nested dicts and lists inside `value` in place using an explicit
+  stack so deeply nested payloads cannot trigger recursion errors.
+  """
+  if isinstance(value, str):
+    return redaction.redact_traceback(value, secrets)
+  if not isinstance(value, (dict, list)):
+    return value
+  stack: list[Any] = [value]
+  while stack:
+    current = stack.pop()
+    if isinstance(current, dict):
+      items = list(current.items())
+      current.clear()
+      for key, child in items:
+        is_external_url = key == "externalUrl"
+        safe_key = (
+            redaction.redact_traceback(key, secrets)
+            if isinstance(key, str)
+            else key
+        )
+        if is_external_url and isinstance(child, str):
+          cleaned = urls.sanitize_external_url(child)
+          if cleaned is None:
+            continue
+          query_secrets = (
+              text
+              for text in redaction.url_query_secrets(cleaned)
+              if len(text) >= 4
+          )
+          url_secrets = tuple(
+              sorted(
+                  {*secrets, *query_secrets},
+                  key=lambda text: (-len(text), text),
+              )
+          )
+          current[safe_key] = redaction.redact_traceback(cleaned, url_secrets)
+        elif isinstance(child, str):
+          current[safe_key] = redaction.redact_traceback(child, secrets)
+        else:
+          current[safe_key] = child
+          if isinstance(child, (dict, list)):
+            stack.append(child)
+    elif isinstance(current, list):
+      for idx, item in enumerate(current):
+        if isinstance(item, str):
+          current[idx] = redaction.redact_traceback(item, secrets)
+        elif isinstance(item, (dict, list)):
+          stack.append(item)
+  return value
+
+
+def _keep_datahub_output(
+    datahub_file: pathlib.Path,
+    import_file: pathlib.Path,
+    secrets: Sequence[str],
+    say: Say,
+) -> None:
+  """Keeps a sanitized copy of DataHub's output next to the import file.
+
+  Written atomically with owner-only (`0o600`) permissions. The copy is not
+  part of any check: if it cannot be made, the run goes on and says so.
 
   Args:
     datahub_file: The file that DataHub wrote.
     import_file: The import file, which is complete.
+    secrets: Recipe secret strings to redact from the saved copy.
     say: Prints one progress line.
   """
   kept = import_file.with_suffix(".extractor.json")
   try:
-    shutil.copyfile(datahub_file, kept)
-  except OSError as e:
-    say(f"warning: the extractor's output could not be kept as {kept} ({e})")
+    raw = json.loads(datahub_file.read_text(encoding="utf-8"))
+    sanitized = _sanitize_extractor_value(raw, secrets)
+    output_lib.write_text(kept, json.dumps(sanitized, ensure_ascii=False))
+  except (OSError, ValueError, UnicodeEncodeError) as e:
+    reason = redaction.redact_traceback(str(e), secrets)
+    say(
+        f"warning: the extractor's output could not be kept as {kept}"
+        f" ({reason})"
+    )
   else:
     say(f"kept the extractor's output as {kept}")
