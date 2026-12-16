@@ -92,11 +92,32 @@ class FlatEntryIdTest(unittest.TestCase):
             "cluster/c1/tenants/acme/topics/orders",
         ],
     )
+    entry = items[2]["entry"]
     self.assertEqual(
-        items[2]["entry"]["fullyQualifiedName"], "custom:stream:c1.acme.orders"
+        entry["fullyQualifiedName"], "custom:stream:c1.acme.orders"
+    )
+    self.assertEqual(entry["parentEntry"], _PREFIX + "cluster/c1/tenants/acme")
+    self.assertEqual(
+        entry["entrySource"]["ancestors"],
+        [
+            {
+                "name": _PREFIX + "cluster/c1/tenants/acme",
+                "type": (
+                    "projects/dataplex-connector-types/locations/global"
+                    "/entryTypes/stream-tenant"
+                ),
+            },
+            {
+                "name": _PREFIX + "cluster/c1",
+                "type": (
+                    "projects/dataplex-connector-types/locations/global"
+                    "/entryTypes/stream-cluster"
+                ),
+            },
+        ],
     )
 
-  def test_flat_entry_id_and_fqn_leave_out_the_levels_between(self):
+  def test_flat_entry_id_fqn_and_ancestors_leave_out_the_levels_between(self):
     tenant = _tenant("acme")
     topic = _topic("42", display_name="Orders", parent_urn=tenant.urn)
 
@@ -110,30 +131,142 @@ class FlatEntryIdTest(unittest.TestCase):
         _entry_ids(items),
         ["cluster/c1", "cluster/c1/tenants/acme", "cluster/c1/topics/42"],
     )
+    top_entry = items[0]["entry"]
+    self.assertNotIn("parentEntry", top_entry)
+    self.assertNotIn("ancestors", top_entry["entrySource"])
+
+    expected_top_ancestor = [{
+        "name": _PREFIX + "cluster/c1",
+        "type": (
+            "projects/dataplex-connector-types/locations/global"
+            "/entryTypes/stream-cluster"
+        ),
+    }]
     entry = items[2]["entry"]
     self.assertEqual(entry["fullyQualifiedName"], "custom:stream:c1.42")
     self.assertEqual(entry["entrySource"]["displayName"], "Orders")
-    # The parent and the ancestors are the real ones, nearest first.
-    self.assertEqual(entry["parentEntry"], _PREFIX + "cluster/c1/tenants/acme")
+    # `parentEntry` and `entrySource.ancestors` are immutable, so under FLAT
+    # they name only the top-level instance entry.
+    self.assertEqual(entry["parentEntry"], _PREFIX + "cluster/c1")
+    self.assertEqual(entry["entrySource"]["ancestors"], expected_top_ancestor)
+    self.assertEqual(items[1]["entry"]["parentEntry"], _PREFIX + "cluster/c1")
     self.assertEqual(
-        [ancestor["name"] for ancestor in entry["entrySource"]["ancestors"]],
-        [_PREFIX + "cluster/c1/tenants/acme", _PREFIX + "cluster/c1"],
+        items[1]["entry"]["entrySource"]["ancestors"], expected_top_ancestor
     )
 
-  def test_flat_entry_id_stays_when_the_parent_changes(self):
+  def test_flat_entry_stays_unchanged_when_the_parent_changes(self):
     profile = _profile_with(levels=_THREE_LEVELS, id_scheme=model.IdScheme.FLAT)
-    tenant = _tenant("acme")
+    tenant_a = _tenant("acme")
+    tenant_b = _tenant("beta")
 
-    below_tenant = import_items.build(
+    below_a = import_items.build(
         profile,
-        _converted(tenant, _topic("orders", parent_urn=tenant.urn)),
+        _converted(
+            tenant_a, tenant_b, _topic("orders", parent_urn=tenant_a.urn)
+        ),
+        _TARGET,
+    )
+    below_b = import_items.build(
+        profile,
+        _converted(
+            tenant_a, tenant_b, _topic("orders", parent_urn=tenant_b.urn)
+        ),
         _TARGET,
     )
     below_cluster = import_items.build(
-        profile, _converted(tenant, _topic("orders")), _TARGET
+        profile,
+        _converted(tenant_a, tenant_b, _topic("orders")),
+        _TARGET,
     )
 
-    self.assertEqual(_entry_ids(below_tenant), _entry_ids(below_cluster))
+    self.assertEqual(_entry_ids(below_a), _entry_ids(below_b))
+    self.assertEqual(_entry_ids(below_a), _entry_ids(below_cluster))
+    expected_top_ancestor = [{
+        "name": _PREFIX + "cluster/c1",
+        "type": (
+            "projects/dataplex-connector-types/locations/global"
+            "/entryTypes/stream-cluster"
+        ),
+    }]
+    entry_a = below_a[3]["entry"]
+    entry_b = below_b[3]["entry"]
+    entry_cluster = below_cluster[3]["entry"]
+    self.assertEqual(entry_a["name"], _PREFIX + "cluster/c1/topics/orders")
+    self.assertEqual(entry_a, entry_b)
+    self.assertEqual(entry_a, entry_cluster)
+    self.assertEqual(entry_a["parentEntry"], _PREFIX + "cluster/c1")
+    self.assertEqual(entry_a["entrySource"]["ancestors"], expected_top_ancestor)
+
+  def test_flat_mutable_parent_in_aspect_updates_while_ancestors_stay_fixed(
+      self,
+  ):
+    profile = _profile_with(
+        levels=_THREE_LEVELS,
+        id_scheme=model.IdScheme.FLAT,
+        extra_aspects=("placement",),
+    )
+    tenant_a = _tenant("acme")
+    tenant_b = _tenant("beta")
+
+    before_item = import_items.build(
+        profile,
+        _converted(
+            tenant_a,
+            tenant_b,
+            _topic(
+                "orders",
+                parent_urn=tenant_a.urn,
+                aspects={
+                    "placement": {"parent": model.ObjectRef(tenant_a.urn)}
+                },
+            ),
+        ),
+        _TARGET,
+    )[3]
+    after_item = import_items.build(
+        profile,
+        _converted(
+            tenant_a,
+            tenant_b,
+            _topic(
+                "orders",
+                parent_urn=tenant_b.urn,
+                aspects={
+                    "placement": {"parent": model.ObjectRef(tenant_b.urn)}
+                },
+            ),
+        ),
+        _TARGET,
+    )[3]
+    before = before_item["entry"]
+    after = after_item["entry"]
+
+    expected_top_ancestor = [{
+        "name": _PREFIX + "cluster/c1",
+        "type": (
+            "projects/dataplex-connector-types/locations/global"
+            "/entryTypes/stream-cluster"
+        ),
+    }]
+    self.assertEqual(before["name"], _PREFIX + "cluster/c1/topics/orders")
+    self.assertEqual(before["name"], after["name"])
+    self.assertEqual(before["parentEntry"], _PREFIX + "cluster/c1")
+    self.assertEqual(before["parentEntry"], after["parentEntry"])
+    self.assertEqual(before["entrySource"]["ancestors"], expected_top_ancestor)
+    self.assertEqual(
+        before["entrySource"]["ancestors"], after["entrySource"]["ancestors"]
+    )
+    aspect_key = "dataplex-connector-types.global.placement"
+    self.assertIn(aspect_key, before_item["aspectKeys"])
+    self.assertIn(aspect_key, after_item["aspectKeys"])
+    self.assertEqual(
+        before["aspects"][aspect_key]["data"]["parent"],
+        "cluster/c1/tenants/acme",
+    )
+    self.assertEqual(
+        after["aspects"][aspect_key]["data"]["parent"],
+        "cluster/c1/tenants/beta",
+    )
 
   def test_flat_fqn_uses_the_fqn_name_of_the_object_and_of_the_top(self):
     top = model.SourceObject("cluster", _KEY, "CLUSTER", {}, fqn_name="host")
