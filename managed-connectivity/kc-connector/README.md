@@ -20,6 +20,7 @@ To change the connector or to add a source, see
 
 | Source name | Category | Documentation |
 | :-- | :-- | :-- |
+| `aerospike` | Database | [Aerospike](docs/aerospike.md) |
 | `mongodb` | Database | [MongoDB](docs/mongodb.md) |
 
 In the commands on this page, replace `SOURCE_NAME` with the value of the
