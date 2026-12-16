@@ -142,15 +142,68 @@ class SameLevelParentTest(unittest.TestCase):
             "cluster/c1/topics/m",
         ],
     )
+    expected_top_ancestor = [{
+        "name": _PREFIX + "cluster/c1",
+        "type": (
+            "projects/dataplex-connector-types/locations/global"
+            "/entryTypes/stream-cluster"
+        ),
+    }]
     self.assertEqual(
         [item["entry"].get("parentEntry") for item in items],
         [
             None,
             _PREFIX + "cluster/c1",
-            _PREFIX + "cluster/c1/topics/z",
-            _PREFIX + "cluster/c1/topics/a",
+            _PREFIX + "cluster/c1",
+            _PREFIX + "cluster/c1",
         ],
     )
+    self.assertEqual(
+        [item["entry"]["entrySource"].get("ancestors") for item in items],
+        [
+            None,
+            expected_top_ancestor,
+            expected_top_ancestor,
+            expected_top_ancestor,
+        ],
+    )
+
+  def test_reparenting_same_level_flat_object_keeps_immutable_fields(self):
+    before_profile, before_converted = _nested(
+        {"z": None, "y": None, "a": "z", "m": "a"},
+        id_scheme=model.IdScheme.FLAT,
+    )
+    after_profile, after_converted = _nested(
+        {"z": None, "y": None, "a": "y", "m": "a"},
+        id_scheme=model.IdScheme.FLAT,
+    )
+
+    before_items = import_items.build(before_profile, before_converted, _TARGET)
+    after_items = import_items.build(after_profile, after_converted, _TARGET)
+    before_by_id = {
+        item["entry"]["name"].removeprefix(_PREFIX): item["entry"]
+        for item in before_items
+    }
+    after_by_id = {
+        item["entry"]["name"].removeprefix(_PREFIX): item["entry"]
+        for item in after_items
+    }
+
+    expected_top_ancestor = [{
+        "name": _PREFIX + "cluster/c1",
+        "type": (
+            "projects/dataplex-connector-types/locations/global"
+            "/entryTypes/stream-cluster"
+        ),
+    }]
+    for entry_id in ("cluster/c1/topics/a", "cluster/c1/topics/m"):
+      with self.subTest(entry_id=entry_id):
+        entry = after_by_id[entry_id]
+        self.assertEqual(before_by_id[entry_id], entry)
+        self.assertEqual(entry["parentEntry"], _PREFIX + "cluster/c1")
+        self.assertEqual(
+            entry["entrySource"]["ancestors"], expected_top_ancestor
+        )
 
   def test_objects_whose_parents_lead_back_to_themselves_are_refused(self):
     own = "urn:li:topic:{}: the object is its own ancestor".format
