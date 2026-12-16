@@ -689,9 +689,23 @@ def _ancestors(
     target: Target,
     chain: Sequence[model.SourceObject],
 ) -> Sequence[Json]:
-  """Returns the ancestors of the last object of a chain, nearest first."""
+  """Returns the ancestors of the last object of a chain, nearest first.
+
+  Under `IdScheme.FLAT`, intermediate levels between the top level and the
+  object are left out: `parentEntry` and `entrySource.ancestors` are immutable
+  in Knowledge Catalog and are not updated in place by `FULL` metadata imports,
+  so only the top-level entry (which is fixed in every entry ID) can be written
+  safely when objects may move between intermediate parents.
+  """
+  if len(chain) <= 1:
+    return []
+  lengths: Sequence[int] = (
+      (1,)
+      if category.id_scheme is model.IdScheme.FLAT
+      else range(len(chain) - 1, 0, -1)
+  )
   ancestors = []
-  for length in range(len(chain) - 1, 0, -1):
+  for length in lengths:
     ancestor = chain[length - 1]
     level = category.levels[category.level_index(ancestor.level) or 0]
     ancestors.append({
