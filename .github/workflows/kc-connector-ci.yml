@@ -1,0 +1,119 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: kc-connector CI
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "managed-connectivity/kc-connector/**"
+      - ".github/workflows/kc-connector-ci.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "managed-connectivity/kc-connector/**"
+      - ".github/workflows/kc-connector-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kc-connector-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  unit-tests:
+    name: Unit tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install offline unit test dependency
+        run: python -m pip install --upgrade "PyYAML>=6.0"
+
+      - name: Run unit test suite
+        working-directory: managed-connectivity/kc-connector
+        run: python -m unittest discover -s tests -p '*_test.py'
+
+  lockfile-and-install-smoke:
+    name: Verify uv.lock and pip install (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+
+      - name: Check uv.lock is in sync with pyproject.toml
+        working-directory: managed-connectivity/kc-connector
+        run: uv lock --check
+
+      - name: Install with pip in a fresh virtual environment
+        working-directory: managed-connectivity/kc-connector
+        run: |
+          python -m venv "${RUNNER_TEMP}/kc-venv"
+          "${RUNNER_TEMP}/kc-venv/bin/pip" install --upgrade pip
+          "${RUNNER_TEMP}/kc-venv/bin/pip" install '.[mongodb]'
+
+      - name: Smoke-test CLI, packaged recipe, license, and extractor plugin
+        run: |
+          "${RUNNER_TEMP}/kc-venv/bin/kc-connector" --version
+          "${RUNNER_TEMP}/kc-venv/bin/kc-connector" run --help > /dev/null
+          "${RUNNER_TEMP}/kc-venv/bin/python" - <<'EOF'
+          import importlib.metadata
+          import pathlib
+          import datahub
+          from datahub.ingestion.source import source_registry
+          import google.auth
+          import kc_connector
+          from kc_connector.core import datahub_runner
+          import pymongo
+          import yaml
+
+          datahub_runner.check_version(datahub_runner.installed_version())
+          recipe = pathlib.Path(kc_connector.__path__[0]) / "recipes" / "mongodb.yaml"
+          assert recipe.is_file(), f"Missing packaged recipe: {recipe}"
+          assert "site-packages" in str(recipe), f"Expected non-editable install: {recipe}"
+          dist = importlib.metadata.distribution("kc-connector")
+          license_files = [p for p in (dist.files or ()) if p.name == "LICENSE"]
+          assert license_files, "LICENSE missing from installed wheel dist-info"
+          assert source_registry.source_registry.get("mongodb") is not None
+          print("Smoke OK:", kc_connector.__version__, datahub_runner.installed_version())
+          EOF
