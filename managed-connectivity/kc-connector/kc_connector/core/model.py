@@ -475,20 +475,28 @@ class Level:
 
 
 class IdScheme(enum.Enum):
-  """How the entry ID of an object is built from the hierarchy.
+  """How the entry ID and immutable hierarchy fields are built.
 
-  An entry ID cannot change, and Knowledge Catalog cannot move an entry. An
-  object whose entry ID changes is deleted and created again by the next import.
+  An entry ID, `parentEntry`, and `entrySource.ancestors` are immutable in
+  Knowledge Catalog: `FULL` metadata imports update existing entries in place
+  without modifying `parentEntry` or `entrySource.ancestors`, and an object
+  whose entry ID changes is deleted and created again by the next import.
 
   Attributes:
     CHAINED: The chain of `{id_segment}/{name}` pairs from the top level down to
-      the object. For a source where an object is identified by its name within
-      its parent, such as a table within a database.
+      the object. Every ancestor is part of the entry ID, so `parentEntry` names
+      the immediate parent and `entrySource.ancestors` lists the full ancestor
+      chain (nearest first). For a source where an object is identified by its
+      name within its parent, such as a table within a database.
     FLAT: The pair of the top level and the object's own pair, without the
       levels between them. For a source that identifies an object within the
-      whole instance and lets users move it to another parent. Two objects of
-      one level must then differ in their names; the core refuses a run in which
-      they do not.
+      whole instance and lets users move it to another parent. Because
+      `parentEntry` and `entrySource.ancestors` are immutable, every object
+      below the top level writes only the top-level entry (which is fixed in the
+      entry ID) as its `parentEntry` and sole ancestor; profiles that expose
+      mutable intermediate containment can record it in mutable aspects (for
+      example with `ObjectRef`) or entry links. Two objects of one level must
+      differ in their names; the core refuses a run in which they do not.
   """
 
   CHAINED = "chained"
@@ -531,7 +539,8 @@ class CategoryMapping:
       scope of the import job.
     id_scheme: How an entry ID is built from the hierarchy. With flat entry IDs,
       a fully qualified name that the core builds also has only the key and the
-      object's own segment.
+      object's own segment, and `parentEntry` and `entrySource.ancestors` name
+      only the top-level entry for objects below the top level.
     id_encoding: How an object's name is written in an entry ID.
     resource_with_project: When True, `entrySource.resource` is formatted as
       `projects/{project}/{resource_segment}/{name}/...` using the project from
