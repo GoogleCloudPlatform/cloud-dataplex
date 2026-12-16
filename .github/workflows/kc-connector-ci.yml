@@ -90,7 +90,7 @@ jobs:
         run: |
           python -m venv "${RUNNER_TEMP}/kc-venv"
           "${RUNNER_TEMP}/kc-venv/bin/pip" install --upgrade pip
-          "${RUNNER_TEMP}/kc-venv/bin/pip" install '.[mongodb]'
+          "${RUNNER_TEMP}/kc-venv/bin/pip" install '.[mongodb,aerospike]'
 
       - name: Smoke-test CLI, packaged recipe, license, and extractor plugin
         run: |
@@ -99,6 +99,7 @@ jobs:
           "${RUNNER_TEMP}/kc-venv/bin/python" - <<'EOF'
           import importlib.metadata
           import pathlib
+          import aerospike
           import datahub
           from datahub.ingestion.source import source_registry
           import google.auth
@@ -113,18 +114,20 @@ jobs:
           assert dnspython_ver >= version.Version("2.9.2"), (
               f"Expected dnspython>=2.9.2, got {dnspython_ver}"
           )
-          recipe = pathlib.Path(kc_connector.__path__[0]) / "recipes" / "mongodb.yaml"
-          assert recipe.is_file(), f"Missing packaged recipe: {recipe}"
-          assert "site-packages" in str(recipe), f"Expected non-editable install: {recipe}"
+          for source in ("mongodb", "aerospike"):
+            recipe = pathlib.Path(kc_connector.__path__[0]) / "recipes" / f"{source}.yaml"
+            assert recipe.is_file(), f"Missing packaged recipe: {recipe}"
+            assert "site-packages" in str(recipe), f"Expected non-editable install: {recipe}"
+            assert source_registry.source_registry.get(source) is not None
           dist = importlib.metadata.distribution("kc-connector")
           license_files = [p for p in (dist.files or ()) if p.name == "LICENSE"]
           assert license_files, "LICENSE missing from installed wheel dist-info"
-          assert source_registry.source_registry.get("mongodb") is not None
           print(
               "Smoke OK:",
               kc_connector.__version__,
               datahub_runner.installed_version(),
               f"dnspython={dnspython_ver}",
+              f"aerospike={importlib.metadata.version('aerospike')}",
           )
           EOF
 
@@ -133,7 +136,7 @@ jobs:
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/kc-uv-venv
         run: |
-          uv sync --frozen --no-dev --extra mongodb
+          uv sync --frozen --no-dev --extra mongodb --extra aerospike
           "${RUNNER_TEMP}/kc-uv-venv/bin/kc-connector" --version
           "${RUNNER_TEMP}/kc-uv-venv/bin/python" - <<'EOF'
           import importlib.metadata
@@ -146,10 +149,12 @@ jobs:
           assert dnspython_ver >= version.Version("2.9.2"), (
               f"Expected dnspython>=2.9.2, got {dnspython_ver}"
           )
-          assert source_registry.source_registry.get("mongodb") is not None
+          for source in ("mongodb", "aerospike"):
+            assert source_registry.source_registry.get(source) is not None
           print(
               "uv sync --frozen OK:",
               datahub_runner.installed_version(),
               f"dnspython={dnspython_ver}",
+              f"aerospike={importlib.metadata.version('aerospike')}",
           )
           EOF

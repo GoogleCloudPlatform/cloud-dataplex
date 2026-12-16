@@ -3,4 +3,5 @@
 !uv.lock
 # Local connector outputs (never commit dumps or user recipes).
 kc_import_*.jsonl
+!*.golden.jsonl
 *.extractor.json

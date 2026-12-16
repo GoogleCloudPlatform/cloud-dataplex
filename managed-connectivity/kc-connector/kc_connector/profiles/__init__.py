@@ -24,9 +24,11 @@ profiles of several sources share.
 from collections.abc import Mapping
 
 from kc_connector.core import model
+from kc_connector.profiles import aerospike
 from kc_connector.profiles import mongodb
 
 _PROFILES: tuple[model.Profile, ...] = (
+    aerospike.AerospikeProfile(),
     mongodb.MongoDbProfile(),
 )
 
