@@ -28,12 +28,14 @@ from kc_connector.profiles import aerospike
 from kc_connector.profiles import cassandra
 from kc_connector.profiles import mongodb
 from kc_connector.profiles import tidb
+from kc_connector.profiles import timescaledb
 
 _PROFILES: tuple[model.Profile, ...] = (
     aerospike.AerospikeProfile(),
     cassandra.CassandraProfile(),
     mongodb.MongoDbProfile(),
     tidb.TidbProfile(),
+    timescaledb.TimescaleDbProfile(),
 )
 
 

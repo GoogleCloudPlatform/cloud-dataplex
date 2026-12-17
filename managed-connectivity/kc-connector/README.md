@@ -24,6 +24,7 @@ To change the connector or to add a source, see
 | `cassandra` | Database | [Cassandra](docs/cassandra.md) |
 | `mongodb` | Database | [MongoDB](docs/mongodb.md) |
 | `tidb` | Database | [TiDB](docs/tidb.md) |
+| `timescaledb` | Database | [TimescaleDB](docs/timescaledb.md) |
 
 In the commands on this page, replace `SOURCE_NAME` with the value of the
 **Source name** column, written exactly as shown there. The source name is also
