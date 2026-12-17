@@ -22,9 +22,11 @@ To change the connector or to add a source, see
 | :-- | :-- | :-- |
 | `aerospike` | Database | [Aerospike](docs/aerospike.md) |
 | `cassandra` | Database | [Cassandra](docs/cassandra.md) |
+| `flink` | ETL | [Apache Flink](docs/flink.md) |
 | `kafka` | Streaming | [Kafka](docs/kafka.md) |
 | `kinesis` | Streaming | [Amazon Kinesis](docs/kinesis.md) |
 | `mongodb` | Database | [MongoDB](docs/mongodb.md) |
+| `nifi` | ETL | [Apache NiFi](docs/nifi.md) |
 | `pulsar` | Streaming | [Apache Pulsar](docs/pulsar.md) |
 | `tidb` | Database | [TiDB](docs/tidb.md) |
 | `timescaledb` | Database | [TimescaleDB](docs/timescaledb.md) |

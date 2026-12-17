@@ -26,9 +26,11 @@ from collections.abc import Mapping
 from kc_connector.core import model
 from kc_connector.profiles import aerospike
 from kc_connector.profiles import cassandra
+from kc_connector.profiles import flink
 from kc_connector.profiles import kafka
 from kc_connector.profiles import kinesis
 from kc_connector.profiles import mongodb
+from kc_connector.profiles import nifi
 from kc_connector.profiles import pulsar
 from kc_connector.profiles import tidb
 from kc_connector.profiles import timescaledb
@@ -36,9 +38,11 @@ from kc_connector.profiles import timescaledb
 _PROFILES: tuple[model.Profile, ...] = (
     aerospike.AerospikeProfile(),
     cassandra.CassandraProfile(),
+    flink.FlinkProfile(),
     kafka.KafkaProfile(),
     kinesis.KinesisProfile(),
     mongodb.MongoDbProfile(),
+    nifi.NifiProfile(),
     pulsar.PulsarProfile(),
     tidb.TidbProfile(),
     timescaledb.TimescaleDbProfile(),
