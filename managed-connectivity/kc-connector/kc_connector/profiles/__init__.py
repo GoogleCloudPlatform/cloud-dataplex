@@ -30,6 +30,7 @@ from kc_connector.profiles import dlt
 from kc_connector.profiles import flink
 from kc_connector.profiles import kafka
 from kc_connector.profiles import kinesis
+from kc_connector.profiles import mariadb
 from kc_connector.profiles import mongodb
 from kc_connector.profiles import nifi
 from kc_connector.profiles import pulsar
@@ -43,6 +44,7 @@ _PROFILES: tuple[model.Profile, ...] = (
     flink.FlinkProfile(),
     kafka.KafkaProfile(),
     kinesis.KinesisProfile(),
+    mariadb.MariaDbProfile(),
     mongodb.MongoDbProfile(),
     nifi.NifiProfile(),
     pulsar.PulsarProfile(),
