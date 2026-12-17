@@ -22,6 +22,7 @@ To change the connector or to add a source, see
 | :-- | :-- | :-- |
 | `aerospike` | Database | [Aerospike](docs/aerospike.md) |
 | `cassandra` | Database | [Cassandra](docs/cassandra.md) |
+| `informix` | Database | [Informix](docs/informix.md) |
 | `mongodb` | Database | [MongoDB](docs/mongodb.md) |
 | `tidb` | Database | [TiDB](docs/tidb.md) |
 | `timescaledb` | Database | [TimescaleDB](docs/timescaledb.md) |
