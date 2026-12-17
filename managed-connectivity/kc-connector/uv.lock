@@ -83,6 +83,16 @@ kinesis = [
     { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
+mariadb = [
+    { name = "boto3" },
+    { name = "botocore" },
+    { name = "cachetools" },
+    { name = "greenlet" },
+    { name = "pymysql", extra = ["rsa"] },
+    { name = "sqlalchemy" },
+    { name = "sqlglot", extra = ["c"] },
+    { name = "sqlparse" },
+]
 mongodb = [
     { name = "packaging" },
     { name = "pymongo", extra = ["aws"] },
@@ -1809,6 +1819,9 @@ kafka = [
 kinesis = [
     { name = "acryl-datahub", extra = ["kinesis"] },
 ]
+mariadb = [
+    { name = "acryl-datahub", extra = ["mariadb"] },
+]
 mongodb = [
     { name = "acryl-datahub", extra = ["mongodb"] },
 ]
@@ -1834,6 +1847,7 @@ requires-dist = [
     { name = "acryl-datahub", extras = ["flink"], marker = "extra == 'flink'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["kafka"], marker = "extra == 'kafka'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["kinesis"], marker = "extra == 'kinesis'", specifier = "==1.7.0.17" },
+    { name = "acryl-datahub", extras = ["mariadb"], marker = "extra == 'mariadb'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["mongodb"], marker = "extra == 'mongodb'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["nifi"], marker = "extra == 'nifi'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["pulsar"], marker = "extra == 'pulsar'", specifier = "==1.7.0.17" },
@@ -1843,7 +1857,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.0" },
 ]
-provides-extras = ["aerospike", "cassandra", "dlt", "flink", "kafka", "kinesis", "mongodb", "nifi", "pulsar", "tidb", "timescaledb"]
+provides-extras = ["aerospike", "cassandra", "dlt", "flink", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "tidb", "timescaledb"]
 
 [[package]]
 name = "loguru"
