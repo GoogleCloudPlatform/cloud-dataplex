@@ -1797,6 +1797,9 @@ aerospike = [
 cassandra = [
     { name = "acryl-datahub", extra = ["cassandra"] },
 ]
+dlt = [
+    { name = "acryl-datahub" },
+]
 flink = [
     { name = "acryl-datahub", extra = ["flink"] },
 ]
@@ -1825,6 +1828,7 @@ timescaledb = [
 [package.metadata]
 requires-dist = [
     { name = "acryl-datahub", specifier = "==1.7.0.17" },
+    { name = "acryl-datahub", marker = "extra == 'dlt'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["aerospike"], marker = "extra == 'aerospike'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["cassandra"], marker = "extra == 'cassandra'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["flink"], marker = "extra == 'flink'", specifier = "==1.7.0.17" },
@@ -1839,7 +1843,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.0" },
 ]
-provides-extras = ["aerospike", "cassandra", "flink", "kafka", "kinesis", "mongodb", "nifi", "pulsar", "tidb", "timescaledb"]
+provides-extras = ["aerospike", "cassandra", "dlt", "flink", "kafka", "kinesis", "mongodb", "nifi", "pulsar", "tidb", "timescaledb"]
 
 [[package]]
 name = "loguru"

@@ -22,6 +22,7 @@ To change the connector or to add a source, see
 | :-- | :-- | :-- |
 | `aerospike` | Database | [Aerospike](docs/aerospike.md) |
 | `cassandra` | Database | [Cassandra](docs/cassandra.md) |
+| `dlt` | ETL | [dlt](docs/dlt.md) |
 | `flink` | ETL | [Apache Flink](docs/flink.md) |
 | `kafka` | Streaming | [Kafka](docs/kafka.md) |
 | `kinesis` | Streaming | [Amazon Kinesis](docs/kinesis.md) |
