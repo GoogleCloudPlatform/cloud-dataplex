@@ -49,9 +49,11 @@ dependencies = [
 # One extra per source: DataHub's extra of the same name, at the same version.
 aerospike = ["acryl-datahub[aerospike]==1.7.0.17"]
 cassandra = ["acryl-datahub[cassandra]==1.7.0.17"]
+flink = ["acryl-datahub[flink]==1.7.0.17"]
 kafka = ["acryl-datahub[kafka]==1.7.0.17"]
 kinesis = ["acryl-datahub[kinesis]==1.7.0.17"]
 mongodb = ["acryl-datahub[mongodb]==1.7.0.17"]
+nifi = ["acryl-datahub[nifi]==1.7.0.17"]
 pulsar = ["acryl-datahub[pulsar]==1.7.0.17"]
 tidb = ["acryl-datahub[tidb]==1.7.0.17"]
 timescaledb = ["acryl-datahub[timescaledb]==1.7.0.17"]

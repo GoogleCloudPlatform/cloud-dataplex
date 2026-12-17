@@ -85,12 +85,17 @@ jobs:
         working-directory: managed-connectivity/kc-connector
         run: uv lock --check
 
+      - name: Install Kerberos development headers (needed to build gssapi for the nifi extra)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libkrb5-dev
+
       - name: Install with pip in a fresh virtual environment
         working-directory: managed-connectivity/kc-connector
         run: |
           python -m venv "${RUNNER_TEMP}/kc-venv"
           "${RUNNER_TEMP}/kc-venv/bin/pip" install --upgrade pip
-          "${RUNNER_TEMP}/kc-venv/bin/pip" install '.[mongodb,aerospike,tidb,timescaledb,kafka,kinesis,pulsar]'
+          "${RUNNER_TEMP}/kc-venv/bin/pip" install '.[mongodb,aerospike,flink,nifi,tidb,timescaledb,kafka,kinesis,pulsar]'
 
       - name: Smoke-test CLI, packaged recipe, license, and extractor plugin
         run: |
@@ -114,7 +119,7 @@ jobs:
           assert dnspython_ver >= version.Version("2.9.2"), (
               f"Expected dnspython>=2.9.2, got {dnspython_ver}"
           )
-          for source in ("mongodb", "aerospike", "tidb", "timescaledb", "kafka", "kinesis", "pulsar"):
+          for source in ("mongodb", "aerospike", "flink", "nifi", "tidb", "timescaledb", "kafka", "kinesis", "pulsar"):
             recipe = pathlib.Path(kc_connector.__path__[0]) / "recipes" / f"{source}.yaml"
             assert recipe.is_file(), f"Missing packaged recipe: {recipe}"
             assert "site-packages" in str(recipe), f"Expected non-editable install: {recipe}"
@@ -136,7 +141,7 @@ jobs:
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/kc-uv-venv
         run: |
-          uv sync --frozen --no-dev --extra mongodb --extra aerospike --extra tidb --extra timescaledb --extra kafka --extra kinesis --extra pulsar
+          uv sync --frozen --no-dev --extra mongodb --extra aerospike --extra flink --extra nifi --extra tidb --extra timescaledb --extra kafka --extra kinesis --extra pulsar
           "${RUNNER_TEMP}/kc-uv-venv/bin/kc-connector" --version
           "${RUNNER_TEMP}/kc-uv-venv/bin/python" - <<'EOF'
           import importlib.metadata
@@ -149,7 +154,7 @@ jobs:
           assert dnspython_ver >= version.Version("2.9.2"), (
               f"Expected dnspython>=2.9.2, got {dnspython_ver}"
           )
-          for source in ("mongodb", "aerospike", "tidb", "timescaledb", "kafka", "kinesis", "pulsar"):
+          for source in ("mongodb", "aerospike", "flink", "nifi", "tidb", "timescaledb", "kafka", "kinesis", "pulsar"):
             assert source_registry.source_registry.get(source) is not None
           print(
               "uv sync --frozen OK:",
