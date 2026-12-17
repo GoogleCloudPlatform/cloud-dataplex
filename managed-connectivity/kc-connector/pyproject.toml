@@ -48,6 +48,7 @@ dependencies = [
 [project.optional-dependencies]
 # One extra per source: DataHub's extra of the same name, at the same version.
 aerospike = ["acryl-datahub[aerospike]==1.7.0.17"]
+cassandra = ["acryl-datahub[cassandra]==1.7.0.17"]
 mongodb = ["acryl-datahub[mongodb]==1.7.0.17"]
 
 [project.urls]
