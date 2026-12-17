@@ -90,7 +90,7 @@ jobs:
         run: |
           python -m venv "${RUNNER_TEMP}/kc-venv"
           "${RUNNER_TEMP}/kc-venv/bin/pip" install --upgrade pip
-          "${RUNNER_TEMP}/kc-venv/bin/pip" install '.[mongodb,aerospike,tidb,timescaledb]'
+          "${RUNNER_TEMP}/kc-venv/bin/pip" install '.[mongodb,aerospike,db2,tidb,timescaledb]'
 
       - name: Smoke-test CLI, packaged recipe, license, and extractor plugin
         run: |
@@ -103,6 +103,8 @@ jobs:
           import datahub
           from datahub.ingestion.source import source_registry
           import google.auth
+          import ibm_db
+          import ibm_db_sa
           import kc_connector
           from kc_connector.core import datahub_runner
           from packaging import version
@@ -114,7 +116,7 @@ jobs:
           assert dnspython_ver >= version.Version("2.9.2"), (
               f"Expected dnspython>=2.9.2, got {dnspython_ver}"
           )
-          for source in ("mongodb", "aerospike", "tidb", "timescaledb"):
+          for source in ("mongodb", "aerospike", "db2", "tidb", "timescaledb"):
             recipe = pathlib.Path(kc_connector.__path__[0]) / "recipes" / f"{source}.yaml"
             assert recipe.is_file(), f"Missing packaged recipe: {recipe}"
             assert "site-packages" in str(recipe), f"Expected non-editable install: {recipe}"
@@ -128,6 +130,8 @@ jobs:
               datahub_runner.installed_version(),
               f"dnspython={dnspython_ver}",
               f"aerospike={importlib.metadata.version('aerospike')}",
+              f"ibm-db={importlib.metadata.version('ibm-db')}",
+              f"ibm-db-sa={importlib.metadata.version('ibm-db-sa')}",
           )
           EOF
 
@@ -136,11 +140,13 @@ jobs:
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/kc-uv-venv
         run: |
-          uv sync --frozen --no-dev --extra mongodb --extra aerospike --extra tidb --extra timescaledb
+          uv sync --frozen --no-dev --extra mongodb --extra aerospike --extra db2 --extra tidb --extra timescaledb
           "${RUNNER_TEMP}/kc-uv-venv/bin/kc-connector" --version
-          "${RUNNER_TEMP}/kc-uv-venv/bin/python" - <<'EOF'
+          "${RUNNER_TEMP}/kc-uv-venv/bin/python" -P - <<'EOF'
           import importlib.metadata
           from datahub.ingestion.source import source_registry
+          import ibm_db
+          import ibm_db_sa
           from kc_connector.core import datahub_runner
           from packaging import version
 
@@ -149,13 +155,15 @@ jobs:
           assert dnspython_ver >= version.Version("2.9.2"), (
               f"Expected dnspython>=2.9.2, got {dnspython_ver}"
           )
-          for source in ("mongodb", "aerospike", "tidb", "timescaledb"):
+          for source in ("mongodb", "aerospike", "db2", "tidb", "timescaledb"):
             assert source_registry.source_registry.get(source) is not None
           print(
               "uv sync --frozen OK:",
               datahub_runner.installed_version(),
               f"dnspython={dnspython_ver}",
               f"aerospike={importlib.metadata.version('aerospike')}",
+              f"ibm-db={importlib.metadata.version('ibm-db')}",
+              f"ibm-db-sa={importlib.metadata.version('ibm-db-sa')}",
           )
           EOF
 
