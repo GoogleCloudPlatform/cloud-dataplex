@@ -158,3 +158,40 @@ jobs:
               f"aerospike={importlib.metadata.version('aerospike')}",
           )
           EOF
+
+      - name: Smoke-test cassandra extra (Python 3.11-3.12)
+        if: matrix.python-version == '3.11' || matrix.python-version == '3.12'
+        working-directory: managed-connectivity/kc-connector
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/kc-cassandra-uv-venv
+        run: |
+          python -m venv "${RUNNER_TEMP}/kc-cassandra-venv"
+          "${RUNNER_TEMP}/kc-cassandra-venv/bin/pip" install --upgrade pip
+          "${RUNNER_TEMP}/kc-cassandra-venv/bin/pip" install '.[cassandra]'
+          "${RUNNER_TEMP}/kc-cassandra-venv/bin/python" -P - <<'EOF'
+          import importlib.metadata
+          import pathlib
+          import cassandra
+          from datahub.ingestion.source import source_registry
+          import kc_connector
+          from kc_connector.core import datahub_runner
+
+          datahub_runner.check_version(datahub_runner.installed_version())
+          recipe = pathlib.Path(kc_connector.__path__[0]) / "recipes" / "cassandra.yaml"
+          assert recipe.is_file(), f"Missing packaged recipe: {recipe}"
+          assert "site-packages" in str(recipe), f"Expected non-editable install: {recipe}"
+          assert source_registry.source_registry.get("cassandra") is not None
+          print(
+              "Cassandra pip smoke OK:",
+              importlib.metadata.version("cassandra-driver"),
+          )
+          EOF
+          uv sync --frozen --no-dev --extra cassandra
+          "${RUNNER_TEMP}/kc-cassandra-uv-venv/bin/python" -P - <<'EOF'
+          from datahub.ingestion.source import source_registry
+          from kc_connector.core import datahub_runner
+
+          datahub_runner.check_version(datahub_runner.installed_version())
+          assert source_registry.source_registry.get("cassandra") is not None
+          print("Cassandra uv sync --frozen OK")
+          EOF
