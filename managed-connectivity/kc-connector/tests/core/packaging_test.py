@@ -43,6 +43,12 @@ _DISTRIBUTION_TO_MODULES = {
     "requests": set(),
 }
 _DIST_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+")
+# Sources whose extra pins DataHub without DataHub's extra of the same name,
+# because that extra adds only an optional library that the extractor works
+# without. DataHub's `dlt` extra adds the dlt library, which the extractor
+# uses only to read run history; without it, the extractor reads the
+# pipelines' state and schemas from disk.
+_EXTRAS_WITHOUT_DATAHUB_EXTRA = frozenset({"dlt"})
 
 
 def _dist_name(requirement: str) -> str:
@@ -63,10 +69,16 @@ class PackagingTest(unittest.TestCase):
     self.assertEqual(set(extras), set(profiles.by_source_type()))
     for source_type, reqs in extras.items():
       with self.subTest(source_type=source_type):
-        self.assertEqual(
-            reqs,
-            [f"acryl-datahub[{source_type}]=={datahub_runner.DATAHUB_VERSION}"],
-        )
+        if source_type in _EXTRAS_WITHOUT_DATAHUB_EXTRA:
+          self.assertEqual(reqs, [expected])
+        else:
+          self.assertEqual(
+              reqs,
+              [
+                  f"acryl-datahub[{source_type}]=="
+                  f"{datahub_runner.DATAHUB_VERSION}"
+              ],
+          )
 
   def test_every_profile_has_a_recipe_template_that_is_installed(self):
     package_data = _PYPROJECT["tool"]["setuptools"]["package-data"]
