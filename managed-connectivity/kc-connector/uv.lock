@@ -63,6 +63,18 @@ cassandra = [
     { name = "cassandra-driver" },
     { name = "numpy" },
 ]
+cockroachdb = [
+    { name = "boto3" },
+    { name = "botocore" },
+    { name = "cachetools" },
+    { name = "geoalchemy2" },
+    { name = "greenlet" },
+    { name = "psycopg2-binary" },
+    { name = "sqlalchemy" },
+    { name = "sqlalchemy-cockroachdb" },
+    { name = "sqlglot", extra = ["c"] },
+    { name = "sqlparse" },
+]
 flink = [
     { name = "requests" },
     { name = "tenacity" },
@@ -1807,6 +1819,9 @@ aerospike = [
 cassandra = [
     { name = "acryl-datahub", extra = ["cassandra"] },
 ]
+cockroachdb = [
+    { name = "acryl-datahub", extra = ["cockroachdb"] },
+]
 dlt = [
     { name = "acryl-datahub" },
 ]
@@ -1844,6 +1859,7 @@ requires-dist = [
     { name = "acryl-datahub", marker = "extra == 'dlt'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["aerospike"], marker = "extra == 'aerospike'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["cassandra"], marker = "extra == 'cassandra'", specifier = "==1.7.0.17" },
+    { name = "acryl-datahub", extras = ["cockroachdb"], marker = "extra == 'cockroachdb'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["flink"], marker = "extra == 'flink'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["kafka"], marker = "extra == 'kafka'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["kinesis"], marker = "extra == 'kinesis'", specifier = "==1.7.0.17" },
@@ -1857,7 +1873,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.0" },
 ]
-provides-extras = ["aerospike", "cassandra", "dlt", "flink", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "tidb", "timescaledb"]
+provides-extras = ["aerospike", "cassandra", "cockroachdb", "dlt", "flink", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "tidb", "timescaledb"]
 
 [[package]]
 name = "loguru"
@@ -3078,6 +3094,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/59/25/697a248fd9ee03909a265f75edb4bb434bd01c6064004186b7d93e97025f/sqlalchemy-2.0.59-cp314-cp314t-win32.whl", hash = "sha256:24e41eb4953b4b341ef885c8539cae6215ce19c4d9d79561417028c79b1ba0e6", size = 2190097, upload-time = "2026-12-04T22:00:09.877Z" },
     { url = "https://files.pythonhosted.org/packages/9e/d1/df4395d22d33d61a36f2e6c694ef06d1a32558e8169800b805e72b0ff85d/sqlalchemy-2.0.59-cp314-cp314t-win_amd64.whl", hash = "sha256:e7beedf157a698a19ae58d72e6a69d9c49e50e5c8524afa4dd546c9252320ff6", size = 2227484, upload-time = "2026-12-04T22:00:11.625Z" },
     { url = "https://files.pythonhosted.org/packages/70/e6/69e774cbd92000b417e796dfec9da1e0b41b0cba87c97052f89aefaad490/sqlalchemy-2.0.59-py3-none-any.whl", hash = "sha256:134fce1b81b3ab31bd9f29006ab864a761dfdd172fadfc6bface07a1a9f98f7e", size = 1972853, upload-time = "2026-12-04T21:55:50.593Z" },
+]
+
+[[package]]
+name = "sqlalchemy-cockroachdb"
+version = "2.0.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "sqlalchemy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c0/46/1462dd4734c58e04b754db71a9607de6d748dedea86e30007b5ae7b4e3db/sqlalchemy_cockroachdb-2.0.4.tar.gz", hash = "sha256:f66354d2b93da89cb4524c5b78a44d0cf5a8943d328b7f0aee4aa1dfc6178b65", size = 31803, upload-time = "2026-04-23T18:12:28.147Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f2/f1/e08ec3fc57b6f890e8f6eb16734c4865626635f4863cc2fe7d259699ce7b/sqlalchemy_cockroachdb-2.0.4-py3-none-any.whl", hash = "sha256:0804306a733a1fe09b2d496eadf8bf35d878862b6138e69175136fa2ca0ce5d0", size = 22726, upload-time = "2026-04-23T18:12:26.936Z" },
 ]
 
 [[package]]
