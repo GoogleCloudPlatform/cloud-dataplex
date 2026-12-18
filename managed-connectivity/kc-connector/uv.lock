@@ -99,6 +99,10 @@ glue = [
     { name = "sqlglot", extra = ["c"] },
     { name = "sqlparse" },
 ]
+grafana = [
+    { name = "requests" },
+    { name = "sqlglot", extra = ["c"] },
+]
 hive = [
     { name = "cachetools" },
     { name = "greenlet" },
@@ -2234,6 +2238,9 @@ flink = [
 glue = [
     { name = "acryl-datahub", extra = ["glue"] },
 ]
+grafana = [
+    { name = "acryl-datahub", extra = ["grafana"] },
+]
 hive = [
     { name = "acryl-datahub", extra = ["hive"] },
 ]
@@ -2297,6 +2304,7 @@ requires-dist = [
     { name = "acryl-datahub", extras = ["db2"], marker = "extra == 'db2'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["flink"], marker = "extra == 'flink'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["glue"], marker = "extra == 'glue'", specifier = "==1.7.0.17" },
+    { name = "acryl-datahub", extras = ["grafana"], marker = "extra == 'grafana'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["hive"], marker = "extra == 'hive'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["iceberg"], marker = "extra == 'iceberg'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["informix"], marker = "extra == 'informix'", specifier = "==1.7.0.17" },
@@ -2324,7 +2332,7 @@ requires-dist = [
     { name = "tenacity", marker = "extra == 'hive-metastore'", specifier = ">=8.0.1,<9.0.0" },
     { name = "thrift-sasl", marker = "extra == 'hive-metastore'", specifier = ">=0.4.3,<1.0.0" },
 ]
-provides-extras = ["aerospike", "cassandra", "cockroachdb", "cube", "db2", "dlt", "flink", "glue", "hive", "hive-metastore", "iceberg", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
+provides-extras = ["aerospike", "cassandra", "cockroachdb", "cube", "db2", "dlt", "flink", "glue", "grafana", "hive", "hive-metastore", "iceberg", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
 
 [[package]]
 name = "loguru"
