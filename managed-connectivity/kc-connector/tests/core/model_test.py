@@ -60,15 +60,9 @@ def _resource_with_project_errors(profile: model.Profile) -> list[str]:
   value = profile.resource_with_project
   if value is None:
     return []
-  found = []
   if not isinstance(value, bool):
-    found.append(f"resource_with_project {value!r} is not a boolean")
-  elif profile.category.id_scheme is not model.IdScheme.CHAINED:
-    found.append(
-        "resource_with_project has no effect on a"
-        f" {profile.category.id_scheme.value} category"
-    )
-  return found
+    return [f"resource_with_project {value!r} is not a boolean"]
+  return []
 
 
 class _WithoutConvert(model.Profile):
@@ -129,7 +123,9 @@ class ProfileTest(unittest.TestCase):
         profile.resource_with_project = value
         self.assertEqual(_resource_with_project_errors(profile), [])
 
-  def test_check_of_resource_with_project_rejects_non_booleans_and_flat(self):
+  def test_check_of_resource_with_project_accepts_flat_and_rejects_non_booleans(
+      self,
+  ):
     for value in ("false", "true", 0, 1):
       with self.subTest(value=value):
         profile = fake_source.StreamProfile()
@@ -145,10 +141,7 @@ class ProfileTest(unittest.TestCase):
             fake_source.CATEGORY, id_scheme=model.IdScheme.FLAT
         )
         profile.resource_with_project = value
-        self.assertEqual(
-            _resource_with_project_errors(profile),
-            ["resource_with_project has no effect on a flat category"],
-        )
+        self.assertEqual(_resource_with_project_errors(profile), [])
 
   def test_check_of_fqn_subtypes_accepts_levels_with_valid_subtypes(self):
     profile = _WithFqnSubtypes({"cluster": "a-b_1", "topic": "queue"})
@@ -266,6 +259,47 @@ class CategoryMappingTest(unittest.TestCase):
           dataclasses.replace(
               fake_source.CATEGORY,
               resource_with_project=value,  # type: ignore[arg-type]
+          )
+
+
+class SourceObjectTest(unittest.TestCase):
+
+  def test_omitted_schema_fields_accepted_without_schema(self):
+    obj = model.SourceObject(
+        "topic",
+        "orders",
+        "TOPIC",
+        {},
+        omitted_schema_fields=("", "@1"),
+    )
+
+    self.assertEqual(obj.omitted_schema_fields, ("", "@1"))
+
+  def test_omitted_schema_fields_with_schema_is_refused(self):
+    with self.assertRaisesRegex(
+        ValueError, "omitted_schema_fields must be empty when schema is set"
+    ):
+      model.SourceObject(
+          "topic",
+          "orders",
+          "TOPIC",
+          {},
+          schema=model.Schema(()),
+          omitted_schema_fields=("@1",),
+      )
+
+  def test_non_tuple_omitted_schema_fields_is_refused(self):
+    for bad in ("@1", ["@1"]):
+      with self.subTest(bad=bad):
+        with self.assertRaisesRegex(
+            ValueError, "omitted_schema_fields must be a tuple"
+        ):
+          model.SourceObject(
+              "topic",
+              "orders",
+              "TOPIC",
+              {},
+              omitted_schema_fields=bad,  # type: ignore[arg-type]
           )
 
 

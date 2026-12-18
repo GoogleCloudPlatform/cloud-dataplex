@@ -573,7 +573,9 @@ def _item(
   # the object by it.
   path = "/".join(link.shown_name for link in placed.chain)
   resource = obj.resource
-  if resource is None and category.id_scheme is model.IdScheme.CHAINED:
+  if resource is None and (
+      category.id_scheme is model.IdScheme.CHAINED or use_project
+  ):
     resource = _resource(
         category, target, placed.chain, use_project=use_project
     )
@@ -742,6 +744,10 @@ def _aspects(
   if obj.schema is not None:
     properties["schema_fields_omitted"] = _omitted_property(
         obj.schema.omitted_paths
+    )
+  elif obj.omitted_schema_fields:
+    properties["schema_fields_omitted"] = _omitted_property(
+        obj.omitted_schema_fields
     )
   data: Json = {
       "system": profile.properties_system,

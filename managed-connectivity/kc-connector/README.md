@@ -33,6 +33,7 @@ To change the connector or to add a source, see
 | `mongodb` | Database | [MongoDB](docs/mongodb.md) |
 | `nifi` | ETL | [Apache NiFi](docs/nifi.md) |
 | `pulsar` | Streaming | [Apache Pulsar](docs/pulsar.md) |
+| `superset` | BI | [Apache Superset](docs/superset.md) |
 | `tidb` | Database | [TiDB](docs/tidb.md) |
 | `timescaledb` | Database | [TimescaleDB](docs/timescaledb.md) |
 

@@ -969,6 +969,78 @@ class LeftOutTest(RunTestCase):
         self.lines,
     )
 
+  def test_counts_all_omitted_schema_fields_in_summary_and_properties(self):
+    class _AllOmittedProfile(fake_source.StreamProfile):
+
+      def convert(self, entities_seq, settings):
+        del settings
+        return model.Conversion(
+            tuple(
+                model.SourceObject(
+                    "topic",
+                    "orders",
+                    "TOPIC",
+                    {},
+                    urn=e.urn,
+                    omitted_schema_fields=("", "@1"),
+                )
+                for e in entities_seq
+            )
+        )
+
+    profile = _AllOmittedProfile()
+    recipe = {
+        "source": {
+            "type": "stream",
+            "config": {
+                "platform_instance": "c1",
+                "region": "eu",
+                "read_messages": False,
+            },
+        }
+    }
+    urn = fake_source.topic_urn("orders")
+    records = [
+        testing_support.record(urn, "topicProperties", {"name": "orders"}),
+        testing_support.record(
+            urn,
+            "dataPlatformInstance",
+            testing_support.instance_aspect("stream", "c1"),
+        ),
+    ]
+    run_lib.run(
+        run_lib.Options(
+            recipe=pathlib.Path("recipe.yaml"),
+            entry_group=testing_support.ENTRY_GROUP,
+            output=self.output,
+        ),
+        dataclasses.replace(
+            testing_support.environment(
+                recipe,
+                testing_support.FakeDatahub(records),
+                self.http,
+                self.lines,
+            ),
+            profiles={"stream": profile},
+        ),
+    )
+
+    self.assertIn(
+        "schema fields left out, because Knowledge Catalog rejects their"
+        " names or takes no more than 10,000 fields in one schema: 2",
+        self.lines,
+    )
+    items = [
+        json.loads(line)
+        for line in self.output.read_text(encoding="utf-8").splitlines()
+    ]
+    topic_entry = items[-1]["entry"]
+    self.assertNotIn("dataplex-types.global.schema", topic_entry["aspects"])
+    properties = topic_entry["aspects"][
+        "dataplex-connector-types.global.source-metadata"
+    ]["data"]["properties"]
+    self.assertEqual(properties["schema_fields_omitted"], "2 (, @1)")
+
 
 class SecretsTest(RunTestCase):
   """DataHub's text is printed without the recipe's other values."""
