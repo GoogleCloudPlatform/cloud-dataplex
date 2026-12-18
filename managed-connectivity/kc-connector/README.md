@@ -18,41 +18,40 @@ To change the connector or to add a source, see
 
 ## Supported sources
 
-| Source name | Category | Documentation |
-| :-- | :-- | :-- |
-| `abs` | Lakehouse | [Azure Blob Storage](docs/abs.md) |
-| `aerospike` | Database | [Aerospike](docs/aerospike.md) |
-| `cassandra` | Database | [Cassandra](docs/cassandra.md) |
-| `cockroachdb` | Database | [CockroachDB](docs/cockroachdb.md) |
-| `cube` | BI | [Cube](docs/cube.md) |
-| `db2` | Database | [IBM Db2](docs/db2.md) |
-| `delta-lake` | Lakehouse | [Delta Lake](docs/delta-lake.md) |
-| `dlt` | ETL | [dlt](docs/dlt.md) |
-| `flink` | ETL | [Apache Flink](docs/flink.md) |
-| `glue` | Lakehouse | [AWS Glue Data Catalog](docs/glue.md) |
-| `grafana` | BI | [Grafana](docs/grafana.md) |
-| `hex` | BI | [Hex](docs/hex.md) |
-| `hive` | Lakehouse | [Apache Hive](docs/hive.md) |
-| `hive-metastore` | Lakehouse | [Hive Metastore](docs/hive-metastore.md) |
-| `iceberg` | Lakehouse | [Apache Iceberg](docs/iceberg.md) |
-| `informix` | Database | [Informix](docs/informix.md) |
-| `kafka` | Streaming | [Kafka](docs/kafka.md) |
-| `kinesis` | Streaming | [Amazon Kinesis](docs/kinesis.md) |
-| `mariadb` | Database | [MariaDB](docs/mariadb.md) |
-| `metabase` | BI | [Metabase](docs/metabase.md) |
-| `mongodb` | Database | [MongoDB](docs/mongodb.md) |
-| `nifi` | ETL | [Apache NiFi](docs/nifi.md) |
-| `pulsar` | Streaming | [Apache Pulsar](docs/pulsar.md) |
-| `s3` | Lakehouse | [Amazon S3](docs/s3.md) |
-| `superset` | BI | [Apache Superset](docs/superset.md) |
-| `tableau` | BI | [Tableau](docs/tableau.md) |
-| `tidb` | Database | [TiDB](docs/tidb.md) |
-| `timescaledb` | Database | [TimescaleDB](docs/timescaledb.md) |
+| Source name | Documentation |
+| :-- | :-- |
+| `abs` | [Azure Blob Storage](docs/abs.md) |
+| `aerospike` | [Aerospike](docs/aerospike.md) |
+| `cassandra` | [Cassandra](docs/cassandra.md) |
+| `cockroachdb` | [CockroachDB](docs/cockroachdb.md) |
+| `cube` | [Cube](docs/cube.md) |
+| `db2` | [IBM Db2](docs/db2.md) |
+| `delta-lake` | [Delta Lake](docs/delta-lake.md) |
+| `dlt` | [dlt](docs/dlt.md) |
+| `flink` | [Apache Flink](docs/flink.md) |
+| `glue` | [AWS Glue Data Catalog](docs/glue.md) |
+| `grafana` | [Grafana](docs/grafana.md) |
+| `hex` | [Hex](docs/hex.md) |
+| `hive` | [Apache Hive](docs/hive.md) |
+| `hive-metastore` | [Hive Metastore](docs/hive-metastore.md) |
+| `iceberg` | [Apache Iceberg](docs/iceberg.md) |
+| `informix` | [Informix](docs/informix.md) |
+| `kafka` | [Kafka](docs/kafka.md) |
+| `kinesis` | [Amazon Kinesis](docs/kinesis.md) |
+| `mariadb` | [MariaDB](docs/mariadb.md) |
+| `metabase` | [Metabase](docs/metabase.md) |
+| `mongodb` | [MongoDB](docs/mongodb.md) |
+| `nifi` | [Apache NiFi](docs/nifi.md) |
+| `pulsar` | [Apache Pulsar](docs/pulsar.md) |
+| `s3` | [Amazon S3](docs/s3.md) |
+| `superset` | [Apache Superset](docs/superset.md) |
+| `tableau` | [Tableau](docs/tableau.md) |
+| `tidb` | [TiDB](docs/tidb.md) |
+| `timescaledb` | [TimescaleDB](docs/timescaledb.md) |
 
 In the commands on this page, replace `SOURCE_NAME` with the value of the
 **Source name** column, written exactly as shown there. The source name is also
-the `source.type` in the source's recipe. The category determines the entry
-types.
+the `source.type` in the source's recipe.
 
 ## Before you begin
 
