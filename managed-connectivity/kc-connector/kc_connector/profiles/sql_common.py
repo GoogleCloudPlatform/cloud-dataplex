@@ -220,14 +220,17 @@ class Rules:
     keys: Whether the schema of a table gets its primary key and its foreign
       keys. If false, the key flags of the columns and the `foreignKeys` of
       `schemaMetadata` are not read, and no object has a property about keys.
+    max_foreign_key_columns: The most columns that a written foreign key may
+      have, for a source that cannot pair the columns of a longer key reliably.
+      A key with more columns is left out. None: any number.
 
   Raises:
     ValueError: A kind has a level that its mapping does not take, no
       container kind is a database, a level of `system_containers` is not
       one of `container_kinds` or its names are not a frozenset, a type class
       is not one of Knowledge Catalog's, a key of `native_metadata_types` is
-      not one word in upper case, or `skipped_entity_types` names containers
-      or datasets.
+      not one word in upper case, `skipped_entity_types` names containers
+      or datasets, or `max_foreign_key_columns` is less than 1.
   """
 
   dialect: str
@@ -248,6 +251,7 @@ class Rules:
       default_factory=lambda: types.MappingProxyType({})
   )
   keys: bool = False
+  max_foreign_key_columns: int | None = None
 
   def __post_init__(self) -> None:
     _check_kinds(_CONTAINER, self.container_kinds, _CONTAINER_LEVELS)
@@ -287,6 +291,15 @@ class Rules:
             f"The rules skip every entity of the type {entity_type!r}, which"
             " the module maps."
         )
+    if (
+        self.max_foreign_key_columns is not None
+        and self.max_foreign_key_columns < 1
+    ):
+      raise ValueError(
+          "The rules allow foreign keys of at most"
+          f" {self.max_foreign_key_columns} columns, so no key would be"
+          " written."
+      )
 
 
 def _check_kinds(
@@ -328,12 +341,13 @@ def convert(entities: Sequence[model.Entity], rules: Rules) -> model.Conversion:
     * the primary key, if one of its columns is left out of the schema. The
       table then has the property `primary_key_omitted` with the value
       `true`.
-    * a foreign key, if the table that it refers to is not an object of this
-      conversion (the recipe filters it out, or it is in a system container),
-      or if one of its columns, in either table, is left out of the schema or
-      cannot be told from another column. The table then has the property
-      `foreign_keys_omitted` with the number of such keys and, if they fit,
-      their names.
+    * a foreign key, if it has more columns than
+      `rules.max_foreign_key_columns`, if the table that it refers to is not
+      an object of this conversion (the recipe filters it out, or it is in a
+      system container), or if one of its columns, in either table, is left
+      out of the schema or cannot be told from another column. The table then
+      has the property `foreign_keys_omitted` with the number of such keys
+      and, if they fit, their names.
 
   No object has any other property.
 
@@ -369,7 +383,7 @@ def convert(entities: Sequence[model.Entity], rules: Rules) -> model.Conversion:
     else:
       problems.append(result)
   return model.Conversion(
-      _with_foreign_keys(objects, written_keys),
+      _with_foreign_keys(objects, written_keys, rules.max_foreign_key_columns),
       tuple(skipped),
       tuple(problems),
   )
@@ -976,20 +990,22 @@ def _column_in_urn(where: str, column_urn: Any, dataset_urn: str) -> str:
 def _with_foreign_keys(
     objects: Sequence[model.SourceObject],
     written_keys: Mapping[str, Sequence[_WrittenForeignKey]],
+    max_columns: int | None,
 ) -> tuple[model.SourceObject, ...]:
   """Gives each table the foreign keys that can be written whole.
 
-  A foreign key is written if the table that it refers to is one of the
-  objects and has a schema, and each of its columns, in both tables, is one
-  field of the schema. A column is found by its name as DataHub writes it in
-  the URN of a column; two fields of one schema that DataHub writes alike
-  there, such as `a,b` and `a%2Cb`, cannot be told apart, and a key that
-  names one of them is not written.
+  A foreign key is written if it has no more than `max_columns` columns, the
+  table that it refers to is one of the objects and has a schema, and each of
+  its columns, in both tables, is one field of the schema. A column is found
+  by its name as DataHub writes it in the URN of a column; two fields of one
+  schema that DataHub writes alike there, such as `a,b` and `a%2Cb`, cannot
+  be told apart, and a key that names one of them is not written.
 
   Args:
     objects: The objects of the conversion, without foreign keys.
     written_keys: The foreign keys as DataHub wrote them, by the URN of the
       table that has them.
+    max_columns: The most columns that a written key may have. None: any number.
 
   Returns:
     The objects. A table with keys that are not written has the property
@@ -1010,6 +1026,9 @@ def _with_foreign_keys(
     kept = []
     omitted = []
     for key in keys:
+      if max_columns is not None and len(key.columns) > max_columns:
+        omitted.append(key.name)
+        continue
       referenced_fields = fields_by_urn.get(key.referenced_urn)
       columns = []
       if referenced_fields is not None:

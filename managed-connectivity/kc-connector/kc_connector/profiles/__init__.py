@@ -30,6 +30,7 @@ from kc_connector.profiles import cockroachdb
 from kc_connector.profiles import db2
 from kc_connector.profiles import dlt
 from kc_connector.profiles import flink
+from kc_connector.profiles import informix
 from kc_connector.profiles import kafka
 from kc_connector.profiles import kinesis
 from kc_connector.profiles import mariadb
@@ -46,6 +47,7 @@ _PROFILES: tuple[model.Profile, ...] = (
     db2.Db2Profile(),
     dlt.DltProfile(),
     flink.FlinkProfile(),
+    informix.InformixProfile(),
     kafka.KafkaProfile(),
     kinesis.KinesisProfile(),
     mariadb.MariaDbProfile(),
