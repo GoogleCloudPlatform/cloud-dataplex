@@ -26,6 +26,7 @@ To change the connector or to add a source, see
 | `db2` | Database | [IBM Db2](docs/db2.md) |
 | `dlt` | ETL | [dlt](docs/dlt.md) |
 | `flink` | ETL | [Apache Flink](docs/flink.md) |
+| `glue` | Lakehouse | [AWS Glue Data Catalog](docs/glue.md) |
 | `informix` | Database | [Informix](docs/informix.md) |
 | `kafka` | Streaming | [Kafka](docs/kafka.md) |
 | `kinesis` | Streaming | [Amazon Kinesis](docs/kinesis.md) |

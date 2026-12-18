@@ -508,18 +508,19 @@ def _resource(
     use_project: bool,
 ) -> str:
   """Returns `entrySource.resource` for the last object of a chain."""
+  names = [link.resource_name or link.shown_name for link in chain]
   if not use_project:
     # A readable path: the names as the source system shows them.
-    return "/".join(link.shown_name for link in chain)
+    return "/".join(names)
   segments = [f"projects/{target.resource_project}"]
-  for link in chain:
+  for link, name in zip(chain, names):
     level = category.levels[category.level_index(link.level) or 0]
     segment = (
         level.id_segment
         if level.resource_segment is None
         else level.resource_segment
     )
-    segments.append(f"{segment}/{link.shown_name}")
+    segments.append(f"{segment}/{name}")
   return "/".join(segments)
 
 

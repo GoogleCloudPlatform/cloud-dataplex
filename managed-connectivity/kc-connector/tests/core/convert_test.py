@@ -963,6 +963,49 @@ class ImportItemsTest(unittest.TestCase):
 
     self.assertEqual(len(item["entry"]["entrySource"]["displayName"]), 500)
 
+  def test_resource_name_overrides_display_name_in_resource_only(self):
+    obj = model.SourceObject(
+        "topic",
+        "dir/orders",
+        "TOPIC",
+        {},
+        "urn:li:topic:dir/orders",
+        display_name="orders",
+        resource_name="dir/orders",
+    )
+    for with_project, expected in (
+        (False, "c1/dir/orders"),
+        (
+            True,
+            f"projects/{_TARGET.resource_project}/cluster/c1/topics/dir/orders",
+        ),
+    ):
+      with self.subTest(with_project=with_project):
+        profile = fake_source.StreamProfile()
+        profile.resource_with_project = with_project
+        _, item = self.build(obj, profile=profile)
+        source = item["entry"]["entrySource"]
+        self.assertEqual(source["displayName"], "orders")
+        self.assertEqual(source["resource"], expected)
+
+  def test_empty_resource_name_falls_back_to_shown_name(self):
+    obj = model.SourceObject(
+        "topic",
+        "dir/orders",
+        "TOPIC",
+        {},
+        "urn:li:topic:dir/orders",
+        display_name="orders",
+        resource_name="",
+    )
+    profile = fake_source.StreamProfile()
+    profile.resource_with_project = True
+    _, item = self.build(obj, profile=profile)
+    self.assertEqual(
+        item["entry"]["entrySource"]["resource"],
+        f"projects/{_TARGET.resource_project}/cluster/c1/topics/orders",
+    )
+
 
 def _without_dataset_urns_in_task_io(line: str) -> str:
   """Returns an import item without the dataset URNs that `task-io` may hold.
@@ -1010,12 +1053,19 @@ class NoDatahubUrnOrNameTest(unittest.TestCase):
           item["entry"]["name"], import_items.dumps(item)
       )
 
+  # Sources that verify import output via profile unit tests rather than a
+  # checked-in `tests/testdata/<source>/kc_import.golden.jsonl` file.
+  _SOURCES_WITHOUT_GOLDEN: frozenset[str] = frozenset({"glue"})
+
   def test_expected_import_file_of_every_source(self):
     paths = sorted(testing_support.TESTDATA.glob("*/kc_import.golden.jsonl"))
+    golden_sources = {path.parent.name for path in paths}
 
     self.assertIn(testing_support.MONGODB_GOLDEN, paths)
+    self.assertFalse(golden_sources & self._SOURCES_WITHOUT_GOLDEN)
     self.assertEqual(
-        {path.parent.name for path in paths}, set(profiles.by_source_type())
+        golden_sources | self._SOURCES_WITHOUT_GOLDEN,
+        set(profiles.by_source_type()),
     )
     for path in paths:
       lines = path.read_text(encoding="utf-8").splitlines()
