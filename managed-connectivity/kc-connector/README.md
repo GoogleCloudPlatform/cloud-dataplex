@@ -23,6 +23,7 @@ To change the connector or to add a source, see
 | `aerospike` | Database | [Aerospike](docs/aerospike.md) |
 | `cassandra` | Database | [Cassandra](docs/cassandra.md) |
 | `cockroachdb` | Database | [CockroachDB](docs/cockroachdb.md) |
+| `db2` | Database | [IBM Db2](docs/db2.md) |
 | `dlt` | ETL | [dlt](docs/dlt.md) |
 | `flink` | ETL | [Apache Flink](docs/flink.md) |
 | `kafka` | Streaming | [Kafka](docs/kafka.md) |
