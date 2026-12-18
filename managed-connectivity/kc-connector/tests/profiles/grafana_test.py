@@ -32,7 +32,10 @@ import yaml
 import kc_connector
 from kc_connector import profiles
 from kc_connector.core import errors
+from kc_connector.core import model
 from kc_connector.core import recipe as recipe_lib
+from kc_connector.core import redaction
+from kc_connector.profiles import grafana
 from tests import bi_testing
 from tests import testing_support
 
@@ -739,6 +742,182 @@ class GrafanaProfileTest(unittest.TestCase):
         )
     )
 
+  def test_non_mapping_aspect_payloads_produce_problems_without_raising(self):
+    profile = grafana.GrafanaProfile()
+    settings = {"platform_instance": "acme-grafana"}
+    valid_dash_container = model.Entity(
+        _SUMMARY_CONTAINER,
+        "container",
+        {
+            "subTypes": {"typeNames": ["Dashboard"]},
+            "containerProperties": {
+                "customProperties": {
+                    "dashboard_id": "seed-executive-summary",
+                    "folder_id": "0",
+                },
+                "name": "Executive Summary",
+            },
+        },
+    )
+    valid_dashboard = model.Entity(
+        _SUMMARY_URN,
+        "dashboard",
+        {
+            "dashboardInfo": {"title": "Executive Summary"},
+            "container": {"container": _SUMMARY_CONTAINER},
+        },
+    )
+    folder_non_mapping_parent = model.Entity(
+        _SALES_FOLDER_URN,
+        "container",
+        {
+            "subTypes": {"typeNames": ["Folder"]},
+            "containerProperties": {
+                "customProperties": {"folder_id": "3742023901495296"},
+                "name": "Sales Analytics",
+            },
+            "container": 123,
+        },
+    )
+    query_non_mapping_view = model.Entity(
+        _QUERY_URN,
+        "dataset",
+        {
+            "datasetProperties": {
+                "name": "Total Orders KPI",
+                "customProperties": {
+                    "dashboard_uid": "seed-executive-summary",
+                    "panel_id": "1",
+                },
+            },
+            "container": {"container": _SUMMARY_CONTAINER},
+            "viewProperties": "not-a-mapping",
+        },
+    )
+    bad_subtypes = "urn:li:container:bad-subtypes"
+    bad_container_props = "urn:li:container:bad-container-props"
+    bad_dash_container = "urn:li:container:bad-dash-container"
+    bad_dash_info = "urn:li:dashboard:(grafana,acme-grafana.bad-info)"
+    bad_dash_parent = "urn:li:dashboard:(grafana,acme-grafana.bad-parent)"
+    bad_dash_props = "urn:li:dashboard:(grafana,acme-grafana.bad-cprops)"
+    bad_chart_info = "urn:li:chart:(grafana,acme-grafana.bad-chart-info.1)"
+    bad_chart_parent = "urn:li:chart:(grafana,acme-grafana.bad-chart-parent.1)"
+    bad_dataset_props = (
+        "urn:li:dataset:(urn:li:dataPlatform:grafana,acme-grafana.bad-ds,PROD)"
+    )
+    bad_dataset_parent = (
+        "urn:li:dataset:(urn:li:dataPlatform:grafana,acme-grafana.bad-dsp,PROD)"
+    )
+    entities = (
+        valid_dash_container,
+        valid_dashboard,
+        folder_non_mapping_parent,
+        query_non_mapping_view,
+        model.Entity(bad_subtypes, "container", {"subTypes": "bad"}),
+        model.Entity(
+            bad_container_props,
+            "container",
+            {
+                "subTypes": {"typeNames": ["Folder"]},
+                "containerProperties": ["not", "a", "mapping"],
+            },
+        ),
+        model.Entity(
+            bad_dash_container,
+            "container",
+            {
+                "subTypes": {"typeNames": ["Dashboard"]},
+                "containerProperties": "not-a-mapping",
+            },
+        ),
+        model.Entity(
+            bad_dash_info,
+            "dashboard",
+            {
+                "dashboardInfo": ["bad"],
+                "container": {"container": _SUMMARY_CONTAINER},
+            },
+        ),
+        model.Entity(
+            bad_dash_parent,
+            "dashboard",
+            {
+                "dashboardInfo": {"title": "Bad Parent"},
+                "container": "not-a-mapping",
+            },
+        ),
+        model.Entity(
+            bad_dash_props,
+            "dashboard",
+            {
+                "dashboardInfo": {"title": "Bad Container Props"},
+                "container": {"container": bad_dash_container},
+            },
+        ),
+        model.Entity(
+            bad_chart_info,
+            "chart",
+            {
+                "chartInfo": ["bad"],
+                "container": {"container": _SUMMARY_CONTAINER},
+            },
+        ),
+        model.Entity(
+            bad_chart_parent,
+            "chart",
+            {
+                "chartInfo": {"title": "Bad Chart Parent"},
+                "container": ["not-a-mapping"],
+            },
+        ),
+        model.Entity(
+            bad_dataset_props,
+            "dataset",
+            {
+                "datasetProperties": ["bad"],
+                "container": {"container": _SUMMARY_CONTAINER},
+            },
+        ),
+        model.Entity(
+            bad_dataset_parent,
+            "dataset",
+            {
+                "datasetProperties": {
+                    "name": "Bad Query Parent",
+                    "customProperties": {
+                        "dashboard_uid": "seed-executive-summary",
+                        "panel_id": "2",
+                    },
+                },
+                "container": 456,
+            },
+        ),
+    )
+
+    conversion = profile.convert(entities, settings)
+
+    objects_by_urn = {obj.urn: obj for obj in conversion.objects}
+    self.assertIn(_SALES_FOLDER_URN, objects_by_urn)
+    self.assertIsNone(objects_by_urn[_SALES_FOLDER_URN].parent_urn)
+    self.assertIn(_QUERY_URN, objects_by_urn)
+    self.assertNotIn("dataset-model", objects_by_urn[_QUERY_URN].aspects)
+    problem_urns = {problem.urn for problem in conversion.problems}
+    self.assertEqual(
+        problem_urns,
+        {
+            bad_subtypes,
+            bad_container_props,
+            bad_dash_container,
+            bad_dash_info,
+            bad_dash_parent,
+            bad_dash_props,
+            bad_chart_info,
+            bad_chart_parent,
+            bad_dataset_props,
+            bad_dataset_parent,
+        },
+    )
+
 
 class GrafanaRecipeTemplateTest(unittest.TestCase):
 
@@ -772,6 +951,25 @@ class GrafanaRecipeTemplateTest(unittest.TestCase):
     ):
       recipe_lib.check(recipe, profiles.by_source_type())
 
+  def test_skip_text_panels_omitted_or_false_is_accepted(self):
+    self.assertNotIn("skip_text_panels", self.config)
+    checked_omitted = recipe_lib.check(self.recipe, profiles.by_source_type())
+    self.assertEqual(checked_omitted.key, "acme-grafana")
+
+    recipe = copy.deepcopy(self.recipe)
+    recipe["source"]["config"]["skip_text_panels"] = False
+    checked_false = recipe_lib.check(recipe, profiles.by_source_type())
+    self.assertEqual(checked_false.key, "acme-grafana")
+
+  def test_skip_text_panels_true_is_refused(self):
+    recipe = copy.deepcopy(self.recipe)
+    recipe["source"]["config"]["skip_text_panels"] = True
+
+    with self.assertRaisesRegex(
+        errors.RefusalError, r"source\.config\.skip_text_panels is True"
+    ):
+      recipe_lib.check(recipe, profiles.by_source_type())
+
   def test_template_sets_every_setting_the_profile_reads(self):
     checked = recipe_lib.check(self.recipe, profiles.by_source_type())
 
@@ -781,9 +979,47 @@ class GrafanaRecipeTemplateTest(unittest.TestCase):
     self.assertNotIn("sink", self.recipe)
     self.assertNotIn("transformers", self.recipe)
     self.assertEqual(self.config["url"], "https://grafana.example.com")
+    self.assertEqual(self.config["stateful_ingestion"], {"enabled": False})
     self.assertEqual(
         self.config["service_account_token"], "${GRAFANA_TOKEN}"
     )
+
+  def test_credentials_and_url_userinfo_are_redacted(self):
+    profile = grafana.GrafanaProfile()
+    template_secrets = redaction.secret_texts(self.recipe, profile)
+    self.assertIn("${GRAFANA_TOKEN}", template_secrets)
+    self.assertNotIn("acme-grafana", template_secrets)
+
+    recipe = _grafana_recipe()
+    url = "https://uri-user:not-a-real-uri-pw@grafana.example.com"
+    recipe["source"]["config"]["url"] = url
+    recipe["source"]["config"]["service_account_token"] = (
+        "not-a-real-grafana-token"
+    )
+
+    secrets = redaction.secret_texts(recipe, profile)
+
+    for secret in (
+        "not-a-real-grafana-token",
+        url,
+        "uri-user:not-a-real-uri-pw",
+        "not-a-real-uri-pw",
+    ):
+      with self.subTest(secret=secret):
+        self.assertIn(secret, secrets)
+    self.assertNotIn("acme-grafana", secrets)
+    redacted = redaction.redact(
+        f"auth failed with token not-a-real-grafana-token at {url}"
+        " (password not-a-real-uri-pw)",
+        secrets,
+    )
+    for leaked in (
+        "not-a-real-grafana-token",
+        "uri-user",
+        "not-a-real-uri-pw",
+    ):
+      with self.subTest(leaked=leaked):
+        self.assertNotIn(leaked, redacted)
 
   def test_template_calls_the_extraction_library_the_extractor(self):
     self.assertNotIn("datahub", self.text.lower())

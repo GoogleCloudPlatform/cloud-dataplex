@@ -69,6 +69,9 @@ The connector stops on a recipe that:
 
 *   Sets `basic_mode: true`. With `basic_mode` enabled, the extractor emits only
     `dashboardInfo` without dashboard containers, folders, panels, or queries.
+*   Sets `skip_text_panels: true`. With `skip_text_panels` enabled, the
+    extractor skips text panels and the import deletes existing text panel
+    entries.
 
 ## Run the connector
 
@@ -184,7 +187,7 @@ properties. All property values are strings.
 | `datasource_type` | Panel, panel query | The plugin of the data source, for example `grafana-postgresql-datasource` |
 | `datasource_uid` | Panel, panel query | The UID of the data source in Grafana |
 | `targets_count` | Panel | The number of queries of the panel |
-| `schema_fields_omitted` | Panel query | The number of columns that the connector left out; `0` if none |
+| `schema_fields_omitted` | Panel query | The number of columns that the connector left out (with omitted paths in parentheses when they fit within 4,096 bytes); `0` if none |
 
 The further aspects:
 
