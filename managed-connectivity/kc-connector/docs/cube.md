@@ -72,6 +72,9 @@ The connector stops on a recipe that:
     properties, and `view_folders`.
 *   Sets `tag_measures_and_dimensions` to `false`, because schema fields would
     lose their `MEASURE` and `DIMENSION` semantics.
+*   Sets `emit_semantic_model_entities` to `true`, because the extractor would
+    emit `semanticModel` and `metric` entities instead of view datasets,
+    dropping views and deleting existing view entries on a `FULL` import.
 
 ## Run the connector
 
@@ -169,7 +172,7 @@ strings.
 | `segments` | Cube | The names of the segments of the cube |
 | `join_NAME` | Cube | The kind of the join to the cube `NAME`, for example `belongsTo` |
 | `view_folders` | View | The folders of the view, as a JSON object of the folder's name to its members, for example `{"Revenue": "gross_revenue, net_revenue"}`. Present if the view has folders. |
-| `schema_fields_omitted` | Cube, view | The number of members that the connector left out; `0` if none |
+| `schema_fields_omitted` | Cube, view | The number of members that the connector left out (with omitted paths in parentheses when they fit within 4,096 bytes); `0` if none |
 
 The further aspects:
 

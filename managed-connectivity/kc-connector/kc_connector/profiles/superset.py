@@ -78,8 +78,46 @@ _OPENING_DELIMITERS: Mapping[str, str] = types.MappingProxyType({
 })
 _CUSTOM_LABEL = "_custom_label"
 _CUSTOM_LABEL_LEN = len(_CUSTOM_LABEL)
-_DICT_INVALID = -1
-_DICT_UNCLOSED = -2
+# SQL keywords that may immediately follow a closing single quote with no space
+# (e.g. `'secret, val'THEN 1 END`), distinguishing them from contractions such
+# as `Customer's` or `o'brien`.
+_POST_QUOTE_SQL_KEYWORDS = frozenset({
+    "AND",
+    "AS",
+    "BETWEEN",
+    "CASE",
+    "COLLATE",
+    "ELSE",
+    "END",
+    "ESCAPE",
+    "EXCEPT",
+    "FOR",
+    "FROM",
+    "GLOB",
+    "GROUP",
+    "HAVING",
+    "ILIKE",
+    "IN",
+    "INTERSECT",
+    "IS",
+    "LIKE",
+    "LIMIT",
+    "MATCH",
+    "NOT",
+    "OFFSET",
+    "OR",
+    "ORDER",
+    "OVER",
+    "REGEXP",
+    "RLIKE",
+    "SIMILAR",
+    "THEN",
+    "UNION",
+    "USING",
+    "WHEN",
+    "WHERE",
+})
+_PopKey = tuple[int, int, str | None]
 
 
 class SupersetProfile(model.Profile):
@@ -401,92 +439,52 @@ def _is_valid_dict_tail(piece: str, close_idx: int, trimmed_end: int) -> bool:
   )
 
 
-def _find_quote_close(
+def _resolve_pop(
     pieces: list[str],
     start_j: int,
-    quote: str,
-    quote_close: dict[tuple[int, str], tuple[int, int] | None],
+    start_i: int,
+    start_quote: str | None,
+    pop_cache: dict[_PopKey, tuple[int, int] | None],
 ) -> tuple[int, int] | None:
-  """Returns `(piece_idx, next_char_idx)` after closing `quote`, or None."""
-  if (start_j, quote) in quote_close:
-    return quote_close[(start_j, quote)]
-  visited: list[int] = []
-  found: tuple[int, int] | None = None
-  for k in range(start_j, len(pieces)):
-    key = (k, quote)
-    if key in quote_close:
-      found = quote_close[key]
-      break
-    visited.append(k)
-    piece = pieces[k]
-    pos = 0
-    length = len(piece)
-    while pos < length:
-      ch = piece[pos]
-      if ch == "\\":
-        pos += 2
-        continue
-      if ch == quote:
-        found = (k, pos + 1)
-        break
-      pos += 1
-    if found is not None:
-      break
-  for v in visited:
-    quote_close[(v, quote)] = found
-  return found
+  """Returns `(piece_idx, close_i)` of the first unmatched `}`, or None.
 
-
-def _find_dict_end(
-    pieces: list[str],
-    start_idx: int,
-    known_end: dict[int, int],
-    known_close: dict[int, tuple[int, int]],
-    quote_close: dict[tuple[int, str], tuple[int, int] | None],
-) -> int:
-  """Returns the last piece index of a balanced `{...}` dict, or < 0.
-
-  Memoizes every candidate token-start `{` entered with `quote is None` into
-  `known_end` (`>= 0` valid closing piece index, `_DICT_INVALID` closed with
-  disallowed trailing text, `_DICT_UNCLOSED` never closed before EOF), records
-  invalid closing positions in `known_close`, and caches cross-piece quote
-  closings in `quote_close`.
+  Scans forward from `(start_j, start_i)` with initial quote state
+  `start_quote` (using Python `str(dict)` backslash escaping) until relative
+  `{` / `}` brace depth drops from `0` to `-1`. Every piece-boundary and
+  post-brace resume state is memoized in `pop_cache`, guaranteeing O(L) total
+  work across all calls in `_clean_dimensions()`.
   """
-  if start_idx in known_end:
-    return known_end[start_idx]
-  brace_stack: list[int | None] = []
-  quote: str | None = None
-  j = start_idx
-  i = 0
+  start_key: _PopKey = (start_j, start_i, start_quote)
+  if start_key in pop_cache:
+    return pop_cache[start_key]
+  # `at_depth[d]` holds states waiting for relative depth to drop below `d`.
+  at_depth: list[list[_PopKey]] = [[]]
+  j = start_j
+  i = start_i
+  quote = start_quote
   count = len(pieces)
   while j < count:
-    if quote is not None:
-      jumped = _find_quote_close(pieces, j, quote, quote_close)
-      if jumped is None:
+    key: _PopKey = (j, i, quote)
+    if key in pop_cache:
+      target = pop_cache[key]
+      if target is None:
         break
-      j, i = jumped
+      for state in at_depth.pop():
+        pop_cache[state] = target
+      if not at_depth:
+        return target
+      close_j, close_i = target
+      if close_i + 1 < len(pieces[close_j]):
+        j = close_j
+        i = close_i + 1
+      else:
+        j = close_j + 1
+        i = 0
       quote = None
+      continue
+    at_depth[-1].append(key)
     piece = pieces[j]
     length = len(piece)
-    leading_pos = -1
-    if i == 0:
-      while i < length and piece[i].isspace():
-        i += 1
-      if j > start_idx and i < length and piece[i] == "{":
-        cached = known_end.get(j)
-        if cached is not None:
-          if cached == _DICT_UNCLOSED:
-            break
-          if cached >= 0:
-            j = cached + 1
-            i = 0
-            continue
-          j, i = known_close[j]
-          continue
-      leading_pos = i
-    trimmed_end = length
-    while trimmed_end > 0 and piece[trimmed_end - 1].isspace():
-      trimmed_end -= 1
     while i < length:
       ch = piece[i]
       if quote is not None:
@@ -499,24 +497,76 @@ def _find_dict_end(
       elif ch in ("'", '"'):
         quote = ch
       elif ch == "{":
-        brace_stack.append(j if i == leading_pos else None)
+        at_depth.append([])
+        if i + 1 < length:
+          next_key: _PopKey = (j, i + 1, None)
+          if next_key in pop_cache:
+            break
+          at_depth[-1].append(next_key)
       elif ch == "}":
-        opener = brace_stack.pop()
-        if opener is not None:
-          if _is_valid_dict_tail(piece, i, trimmed_end):
-            known_end[opener] = j
-          else:
-            known_end[opener] = _DICT_INVALID
-            known_close[opener] = (j, i + 1)
-        if not brace_stack:
-          return known_end[start_idx]
+        target = (j, i)
+        for state in at_depth.pop():
+          pop_cache[state] = target
+        if not at_depth:
+          return target
+        if i + 1 < length:
+          next_key = (j, i + 1, None)
+          if next_key in pop_cache:
+            break
+          at_depth[-1].append(next_key)
       i += 1
-    j += 1
-    i = 0
-  for opener in brace_stack:
-    if opener is not None:
-      known_end[opener] = _DICT_UNCLOSED
-  return known_end.get(start_idx, _DICT_UNCLOSED)
+    else:
+      j += 1
+      i = 0
+      continue
+    # Broke out of the inner loop because `(j, i + 1, None)` is already cached.
+    i += 1
+  for level_states in at_depth:
+    for state in level_states:
+      pop_cache[state] = None
+  return None
+
+
+def _find_dict_end(
+    pieces: list[str],
+    start_idx: int,
+    pop_cache: dict[_PopKey, tuple[int, int] | None],
+) -> int | None:
+  """Returns the last piece index of a balanced `{...}` dict repr, or None."""
+  piece = pieces[start_idx]
+  open_i = 0
+  length = len(piece)
+  while open_i < length and piece[open_i].isspace():
+    open_i += 1
+  if open_i + 1 < length:
+    target = _resolve_pop(pieces, start_idx, open_i + 1, None, pop_cache)
+  else:
+    target = _resolve_pop(pieces, start_idx + 1, 0, None, pop_cache)
+  if target is None:
+    return None
+  close_j, close_i = target
+  close_piece = pieces[close_j]
+  trimmed_end = len(close_piece)
+  while trimmed_end > 0 and close_piece[trimmed_end - 1].isspace():
+    trimmed_end -= 1
+  if _is_valid_dict_tail(close_piece, close_i, trimmed_end):
+    return close_j
+  return None
+
+
+def _is_closing_single_quote(piece: str, idx: int) -> bool:
+  """Returns whether `piece[idx]` (`'`) can close a SQL string literal."""
+  next_idx = idx + 1
+  length = len(piece)
+  if next_idx == length or not piece[next_idx].isalnum():
+    return True
+  end = next_idx
+  while end < length and (piece[end].isalnum() or piece[end] == "_"):
+    end += 1
+  word = piece[next_idx:end]
+  if word.endswith(_CUSTOM_LABEL):
+    word = word[: -_CUSTOM_LABEL_LEN]
+  return word.upper() in _POST_QUOTE_SQL_KEYWORDS
 
 
 def _scan_piece_backward(
@@ -537,8 +587,8 @@ def _scan_piece_backward(
     ch = piece[i]
     if quote is not None:
       if ch == quote and not (backslash_escape and _is_escaped(piece, i)):
-        # Doubled quote (`''` or `""`) inside a SQL string is an escaped
-        # literal quote, not the opening delimiter.
+        # Doubled quote (`''`, `""`, or ``` `` ```) inside a SQL literal or
+        # identifier is an escaped character, not the opening delimiter.
         if (
             i > 0
             and piece[i - 1] == quote
@@ -549,12 +599,9 @@ def _scan_piece_backward(
         quote = None
       i -= 1
       continue
-    if ch in ("'", '"'):
-      # A closing quote of a SQL literal is never immediately followed by an
-      # alphanumeric character (distinguishing contractions like `Customer's`
-      # from string endings like `'vip'` or `'val'_custom_label`).
+    if ch in ("'", '"', "`"):
       if not (backslash_escape and _is_escaped(piece, i)) and (
-          i + 1 == length or not piece[i + 1].isalnum()
+          ch != "'" or _is_closing_single_quote(piece, i)
       ):
         quote = ch
       i -= 1
@@ -623,15 +670,13 @@ def _clean_dimensions(value: str | None) -> str | None:
   pieces = value.split(", ")
   count = len(pieces)
   dict_dropped = [False] * count
-  known_end: dict[int, int] = {}
-  known_close: dict[int, tuple[int, int]] = {}
-  quote_close: dict[tuple[int, str], tuple[int, int] | None] = {}
+  pop_cache: dict[_PopKey, tuple[int, int] | None] = {}
 
   i = 0
   while i < count:
     if pieces[i].lstrip().startswith("{"):
-      end = _find_dict_end(pieces, i, known_end, known_close, quote_close)
-      if end >= 0:
+      end = _find_dict_end(pieces, i, pop_cache)
+      if end is not None:
         for k in range(i, end + 1):
           dict_dropped[k] = True
         i = end + 1
