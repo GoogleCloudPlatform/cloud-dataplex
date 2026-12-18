@@ -33,6 +33,7 @@ from kc_connector.profiles import dlt
 from kc_connector.profiles import flink
 from kc_connector.profiles import glue
 from kc_connector.profiles import grafana
+from kc_connector.profiles import hex as hex_profile
 from kc_connector.profiles import hive
 from kc_connector.profiles import hive_metastore
 from kc_connector.profiles import iceberg
@@ -57,6 +58,7 @@ _PROFILES: tuple[model.Profile, ...] = (
     flink.FlinkProfile(),
     glue.GlueProfile(),
     grafana.GrafanaProfile(),
+    hex_profile.HexProfile(),
     hive.HiveProfile(),
     hive_metastore.HiveMetastoreProfile(),
     iceberg.IcebergProfile(),
