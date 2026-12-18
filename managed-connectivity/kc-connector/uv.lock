@@ -153,6 +153,10 @@ mariadb = [
     { name = "sqlglot", extra = ["c"] },
     { name = "sqlparse" },
 ]
+metabase = [
+    { name = "requests" },
+    { name = "sqlglot", extra = ["c"] },
+]
 mongodb = [
     { name = "packaging" },
     { name = "pymongo", extra = ["aws"] },
@@ -2280,6 +2284,9 @@ kinesis = [
 mariadb = [
     { name = "acryl-datahub", extra = ["mariadb"] },
 ]
+metabase = [
+    { name = "acryl-datahub", extra = ["metabase"] },
+]
 mongodb = [
     { name = "acryl-datahub", extra = ["mongodb"] },
 ]
@@ -2319,6 +2326,7 @@ requires-dist = [
     { name = "acryl-datahub", extras = ["kafka"], marker = "extra == 'kafka'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["kinesis"], marker = "extra == 'kinesis'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["mariadb"], marker = "extra == 'mariadb'", specifier = "==1.7.0.17" },
+    { name = "acryl-datahub", extras = ["metabase"], marker = "extra == 'metabase'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["mongodb"], marker = "extra == 'mongodb'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["nifi"], marker = "extra == 'nifi'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["pulsar"], marker = "extra == 'pulsar'", specifier = "==1.7.0.17" },
@@ -2340,7 +2348,7 @@ requires-dist = [
     { name = "tenacity", marker = "extra == 'hive-metastore'", specifier = ">=8.0.1,<9.0.0" },
     { name = "thrift-sasl", marker = "extra == 'hive-metastore'", specifier = ">=0.4.3,<1.0.0" },
 ]
-provides-extras = ["aerospike", "cassandra", "cockroachdb", "cube", "db2", "dlt", "flink", "glue", "grafana", "hex", "hive", "hive-metastore", "iceberg", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
+provides-extras = ["aerospike", "cassandra", "cockroachdb", "cube", "db2", "dlt", "flink", "glue", "grafana", "hex", "hive", "hive-metastore", "iceberg", "informix", "kafka", "kinesis", "mariadb", "metabase", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
 
 [[package]]
 name = "loguru"

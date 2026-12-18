@@ -41,6 +41,7 @@ from kc_connector.profiles import informix
 from kc_connector.profiles import kafka
 from kc_connector.profiles import kinesis
 from kc_connector.profiles import mariadb
+from kc_connector.profiles import metabase
 from kc_connector.profiles import mongodb
 from kc_connector.profiles import nifi
 from kc_connector.profiles import pulsar
@@ -66,6 +67,7 @@ _PROFILES: tuple[model.Profile, ...] = (
     kafka.KafkaProfile(),
     kinesis.KinesisProfile(),
     mariadb.MariaDbProfile(),
+    metabase.MetabaseProfile(),
     mongodb.MongoDbProfile(),
     nifi.NifiProfile(),
     pulsar.PulsarProfile(),
