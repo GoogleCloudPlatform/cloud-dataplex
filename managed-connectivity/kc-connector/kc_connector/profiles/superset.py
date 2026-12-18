@@ -71,8 +71,15 @@ _CLOSING_DELIMITERS: Mapping[str, str] = types.MappingProxyType({
     "(": ")",
     "[": "]",
 })
-# Case-insensitive SQL string literal prefixes (BigQuery, Postgres, SQL Server).
-_SQL_STRING_PREFIXES = frozenset({"b", "e", "n", "r", "x", "br", "rb"})
+_OPENING_DELIMITERS: Mapping[str, str] = types.MappingProxyType({
+    "}": "{",
+    ")": "(",
+    "]": "[",
+})
+_CUSTOM_LABEL = "_custom_label"
+_CUSTOM_LABEL_LEN = len(_CUSTOM_LABEL)
+_DICT_INVALID = -1
+_DICT_UNCLOSED = -2
 
 
 class SupersetProfile(model.Profile):
@@ -83,7 +90,7 @@ class SupersetProfile(model.Profile):
   category = bi.MAPPING
   # Superset has no folders: a run owns no folder entries.
   levels = (bi.INSTANCE, bi.DASHBOARD, bi.CHART, bi.DATASET)
-  entry_source_system = "Superset"
+  entry_source_system = "SUPERSET"
   properties_system = "SUPERSET"
   fqn_system = bi_common.fqn_system(_SYSTEM)
   fqn_subtypes = bi_common.fqn_subtypes(levels)
@@ -372,129 +379,219 @@ def _custom_text(custom: Mapping[str, str], key: str) -> str | None:
   return value
 
 
-def _find_closing_quote(value: str, start: int) -> int | None:
-  """Returns the index of the closing quote matching `value[start]`, or None."""
-  quote = value[start]
-  i = start + 1
-  length = len(value)
-  while i < length:
-    ch = value[i]
-    # Backslash escaping handles Python dict reprs (`str(dict)`) as well as
-    # BigQuery/MySQL string literals (a trailing literal `\` in standard-SQL
-    # strings is a known tradeoff).
-    if ch == "\\":
-      i += 2
-      continue
-    if ch == quote:
-      return i
-    i += 1
-  return None
-
-
-def _is_opening_quote(value: str, idx: int) -> bool:
-  """Returns whether `value[idx]` (`'` or `"`) can open a quoted literal."""
-  if idx == 0:
-    return True
-  prev = value[idx - 1]
-  # Possessives/unit suffixes after closing brackets (e.g. `foo (bar)'s`) are
-  # not opening quotes.
-  if prev in (")", "]"):
-    return False
-  if prev.isalnum() or prev == "_":
-    start = idx - 1
-    while start > 0 and (
-        value[start - 1].isalnum() or value[start - 1] == "_"
-    ):
-      start -= 1
-    return value[start:idx].lower() in _SQL_STRING_PREFIXES
-  return True
-
-
-def _at_token_start(value: str, idx: int) -> bool:
-  """Returns whether `value[idx]` starts a top-level `, `-delimited token."""
-  pos = idx
-  while pos > 0 and value[pos - 1].isspace():
+def _is_escaped(text: str, idx: int) -> bool:
+  """Returns whether `text[idx]` is preceded by an odd number of `\\`."""
+  backslashes = 0
+  pos = idx - 1
+  while pos >= 0 and text[pos] == "\\":
+    backslashes += 1
     pos -= 1
-  return pos == 0 or (
-      pos < idx and value[pos - 1] == "," and value[pos] == " "
+  return (backslashes % 2) == 1
+
+
+def _is_valid_dict_tail(piece: str, close_idx: int, trimmed_end: int) -> bool:
+  """Returns whether `piece[close_idx + 1 : trimmed_end]` is empty or suffix."""
+  tail_start = close_idx + 1
+  if tail_start >= trimmed_end:
+    return True
+  while tail_start < trimmed_end and piece[tail_start].isspace():
+    tail_start += 1
+  return trimmed_end - tail_start == _CUSTOM_LABEL_LEN and piece.startswith(
+      _CUSTOM_LABEL, tail_start, trimmed_end
   )
 
 
-def _matched_spans(value: str) -> list[tuple[int, int]]:
-  """Returns `(start, end)` spans of balanced brackets and quoted strings."""
-  spans: list[tuple[int, int]] = []
-  stack: list[tuple[str, int]] = []
-  exhausted_quotes: set[str] = set()
+def _find_quote_close(
+    pieces: list[str],
+    start_j: int,
+    quote: str,
+    quote_close: dict[tuple[int, str], tuple[int, int] | None],
+) -> tuple[int, int] | None:
+  """Returns `(piece_idx, next_char_idx)` after closing `quote`, or None."""
+  if (start_j, quote) in quote_close:
+    return quote_close[(start_j, quote)]
+  visited: list[int] = []
+  found: tuple[int, int] | None = None
+  for k in range(start_j, len(pieces)):
+    key = (k, quote)
+    if key in quote_close:
+      found = quote_close[key]
+      break
+    visited.append(k)
+    piece = pieces[k]
+    pos = 0
+    length = len(piece)
+    while pos < length:
+      ch = piece[pos]
+      if ch == "\\":
+        pos += 2
+        continue
+      if ch == quote:
+        found = (k, pos + 1)
+        break
+      pos += 1
+    if found is not None:
+      break
+  for v in visited:
+    quote_close[(v, quote)] = found
+  return found
+
+
+def _find_dict_end(
+    pieces: list[str],
+    start_idx: int,
+    known_end: dict[int, int],
+    known_close: dict[int, tuple[int, int]],
+    quote_close: dict[tuple[int, str], tuple[int, int] | None],
+) -> int:
+  """Returns the last piece index of a balanced `{...}` dict, or < 0.
+
+  Memoizes every candidate token-start `{` entered with `quote is None` into
+  `known_end` (`>= 0` valid closing piece index, `_DICT_INVALID` closed with
+  disallowed trailing text, `_DICT_UNCLOSED` never closed before EOF), records
+  invalid closing positions in `known_close`, and caches cross-piece quote
+  closings in `quote_close`.
+  """
+  if start_idx in known_end:
+    return known_end[start_idx]
+  brace_stack: list[int | None] = []
+  quote: str | None = None
+  j = start_idx
   i = 0
-  length = len(value)
-  while i < length:
-    ch = value[i]
-    if ch in ("'", '"'):
-      if _is_opening_quote(value, i) and ch not in exhausted_quotes:
-        close = _find_closing_quote(value, i)
-        if close is not None:
-          spans.append((i, close))
-          i = close + 1
+  count = len(pieces)
+  while j < count:
+    if quote is not None:
+      jumped = _find_quote_close(pieces, j, quote, quote_close)
+      if jumped is None:
+        break
+      j, i = jumped
+      quote = None
+    piece = pieces[j]
+    length = len(piece)
+    leading_pos = -1
+    if i == 0:
+      while i < length and piece[i].isspace():
+        i += 1
+      if j > start_idx and i < length and piece[i] == "{":
+        cached = known_end.get(j)
+        if cached is not None:
+          if cached == _DICT_UNCLOSED:
+            break
+          if cached >= 0:
+            j = cached + 1
+            i = 0
+            continue
+          j, i = known_close[j]
           continue
-        exhausted_quotes.add(ch)
+      leading_pos = i
+    trimmed_end = length
+    while trimmed_end > 0 and piece[trimmed_end - 1].isspace():
+      trimmed_end -= 1
+    while i < length:
+      ch = piece[i]
+      if quote is not None:
+        # Python `str(dict)` escapes quotes and backslashes with `\`.
+        if ch == "\\":
+          i += 2
+          continue
+        if ch == quote:
+          quote = None
+      elif ch in ("'", '"'):
+        quote = ch
+      elif ch == "{":
+        brace_stack.append(j if i == leading_pos else None)
+      elif ch == "}":
+        opener = brace_stack.pop()
+        if opener is not None:
+          if _is_valid_dict_tail(piece, i, trimmed_end):
+            known_end[opener] = j
+          else:
+            known_end[opener] = _DICT_INVALID
+            known_close[opener] = (j, i + 1)
+        if not brace_stack:
+          return known_end[start_idx]
+      i += 1
+    j += 1
+    i = 0
+  for opener in brace_stack:
+    if opener is not None:
+      known_end[opener] = _DICT_UNCLOSED
+  return known_end.get(start_idx, _DICT_UNCLOSED)
+
+
+def _scan_piece_backward(
+    piece: str,
+    quote: str | None,
+    stack: list[str],
+    *,
+    backslash_escape: bool,
+) -> tuple[str | None, bool]:
+  """Scans `piece` right-to-left updating quote state and bracket `stack`.
+
+  Returns `(new_quote, valid)`. `valid` is False if an unmatched opening
+  bracket is found at top level (cannot be closed by pieces to the left).
+  """
+  length = len(piece)
+  i = length - 1
+  while i >= 0:
+    ch = piece[i]
+    if quote is not None:
+      if ch == quote and not (backslash_escape and _is_escaped(piece, i)):
+        # Doubled quote (`''` or `""`) inside a SQL string is an escaped
+        # literal quote, not the opening delimiter.
+        if (
+            i > 0
+            and piece[i - 1] == quote
+            and not (backslash_escape and _is_escaped(piece, i - 1))
+        ):
+          i -= 2
+          continue
+        quote = None
+      i -= 1
+      continue
+    if ch in ("'", '"'):
+      # A closing quote of a SQL literal is never immediately followed by an
+      # alphanumeric character (distinguishing contractions like `Customer's`
+      # from string endings like `'vip'` or `'val'_custom_label`).
+      if not (backslash_escape and _is_escaped(piece, i)) and (
+          i + 1 == length or not piece[i + 1].isalnum()
+      ):
+        quote = ch
+      i -= 1
+      continue
+    if ch in _OPENING_DELIMITERS:
+      stack.append(_OPENING_DELIMITERS[ch])
     elif ch in _CLOSING_DELIMITERS:
-      # Restrict top-level `{` to token starts so stray braces in plain names
-      # (such as `bad{name`) cannot bridge over an intervening SQL dict.
-      if ch != "{" or stack or _at_token_start(value, i):
-        stack.append((_CLOSING_DELIMITERS[ch], i))
-    elif stack and ch == stack[-1][0]:
-      _, open_idx = stack.pop()
-      spans.append((open_idx, i))
-    i += 1
-  return spans
+      if not stack or stack[-1] != ch:
+        return quote, False
+      stack.pop()
+    i -= 1
+  return quote, True
 
 
-def _span_tree(
-    value: str, spans: list[tuple[int, int]]
-) -> tuple[list[tuple[int, int]], list[list[int]], list[list[int]]]:
-  """Organizes nested/disjoint spans and `, ` positions into a tree."""
-  ordered = [(-1, len(value)), *sorted(spans, key=lambda s: (s[0], -s[1]))]
-  children: list[list[int]] = [[] for _ in ordered]
-  commas: list[list[int]] = [[] for _ in ordered]
-  active: list[int] = [0]
-  span_idx = 1
-  span_count = len(ordered)
-  i = 0
-  length = len(value)
-  while i < length:
-    while len(active) > 1 and ordered[active[-1]][1] < i:
-      active.pop()
-    while span_idx < span_count and ordered[span_idx][0] == i:
-      children[active[-1]].append(span_idx)
-      active.append(span_idx)
-      span_idx += 1
-    if value[i] == "," and i + 1 < length and value[i + 1] == " ":
-      commas[active[-1]].append(i)
-    i += 1
-  return ordered, children, commas
-
-
-def _split_segment(
-    lo: int,
-    hi: int,
-    split_commas: list[int],
-    child_nodes: list[int],
-    spans: list[tuple[int, int]],
-) -> list[tuple[int, int, list[int]]]:
-  """Splits `(lo, hi)` at `split_commas`, distributing `child_nodes`."""
-  parts: list[tuple[int, int, list[int]]] = []
-  seg_lo = lo
-  child_idx = 0
-  child_count = len(child_nodes)
-  for comma in split_commas:
-    seg_children: list[int] = []
-    while child_idx < child_count and spans[child_nodes[child_idx]][1] < comma:
-      seg_children.append(child_nodes[child_idx])
-      child_idx += 1
-    parts.append((seg_lo, comma, seg_children))
-    seg_lo = comma + 2
-  parts.append((seg_lo, hi, child_nodes[child_idx:]))
-  return parts
+def _find_custom_label_start(
+    pieces: list[str],
+    end_idx: int,
+    label_dropped: list[bool],
+    *,
+    backslash_escape: bool,
+) -> int:
+  """Returns the first piece index of the `_custom_label` token at `end_idx`."""
+  quote: str | None = None
+  stack: list[str] = []
+  for j in range(end_idx, -1, -1):
+    if j < end_idx and (
+        label_dropped[j] or pieces[j].rstrip().endswith(_CUSTOM_LABEL)
+    ):
+      return end_idx
+    quote, valid = _scan_piece_backward(
+        pieces[j], quote, stack, backslash_escape=backslash_escape
+    )
+    if not valid:
+      return end_idx
+    if quote is None and not stack:
+      return j
+  return end_idx
 
 
 def _clean_dimensions(value: str | None) -> str | None:
@@ -505,13 +602,15 @@ def _clean_dimensions(value: str | None) -> str | None:
   `_custom_label`. Neither is a plain column name and both can carry SQL text,
   so they are omitted before `bi_common.chart` splits on `, `.
 
-  Balanced `{...}`, `(...)`, `[...]`, and quoted strings are kept intact while
-  splitting so `, ` inside SQL expressions (such as `COALESCE(a, b)` or
-  `IN ('a', 'b')`) cannot leak fragments of a `_custom_label` entry. If a kept
-  token still spans `, ` (for example when unmatched delimiters in two plain
-  names accidentally pair across an intervening SQL expression), its bridging
-  spans are peeled so swallowed SQL dicts or `_custom_label` entries are still
-  dropped.
+  Balanced `{...}` dict reprs are dropped forward from token starts, and
+  `_custom_label` expressions are matched independently backward across `, `
+  under both backslash-escaped (MySQL/BigQuery) and ANSI SQL (`''`-only)
+  quoting. Running the two passes independently prevents `{...}` fragments
+  inside a SQL string literal from truncating a `_custom_label` scan, while
+  scanning `_custom_label` entries backward keeps stray apostrophes, quotes, or
+  brackets in earlier plain column names (such as `n'a`, `pipe_2"`,
+  `foo (bar)'s`, or `bad(name`) from shifting quote parity or bridging into SQL
+  expressions.
 
   Args:
     value: The raw `Dimensions` string from `ChartInfo.customProperties`.
@@ -521,46 +620,49 @@ def _clean_dimensions(value: str | None) -> str | None:
   """
   if not value:
     return None
-  spans, children, commas = _span_tree(value, _matched_spans(value))
-  has_comma = [bool(c) for c in commas]
-  for node in range(len(spans) - 1, -1, -1):
-    if not has_comma[node] and any(has_comma[ch] for ch in children[node]):
-      has_comma[node] = True
+  pieces = value.split(", ")
+  count = len(pieces)
+  dict_dropped = [False] * count
+  known_end: dict[int, int] = {}
+  known_close: dict[int, tuple[int, int]] = {}
+  quote_close: dict[tuple[int, str], tuple[int, int] | None] = {}
 
-  kept: list[str] = []
-  worklist: list[tuple[int, int, list[int]]] = list(
-      reversed(_split_segment(0, len(value), commas[0], children[0], spans))
-  )
-  while worklist:
-    lo, hi, child_nodes = worklist.pop()
-    while lo < hi and value[lo].isspace():
-      lo += 1
-    while hi > lo and value[hi - 1].isspace():
-      hi -= 1
-    if (
-        lo >= hi
-        or value.startswith("{", lo, hi)
-        or value.endswith("_custom_label", lo, hi)
-    ):
+  i = 0
+  while i < count:
+    if pieces[i].lstrip().startswith("{"):
+      end = _find_dict_end(pieces, i, known_end, known_close, quote_close)
+      if end >= 0:
+        for k in range(i, end + 1):
+          dict_dropped[k] = True
+        i = end + 1
+        continue
+    i += 1
+
+  label_dropped = [False] * count
+  i = count - 1
+  while i >= 0:
+    if not label_dropped[i] and pieces[i].rstrip().endswith(_CUSTOM_LABEL):
+      start_bs = _find_custom_label_start(
+          pieces, i, label_dropped, backslash_escape=True
+      )
+      start_ansi = _find_custom_label_start(
+          pieces, i, label_dropped, backslash_escape=False
+      )
+      start = min(start_bs, start_ansi)
+      for k in range(start, i + 1):
+        label_dropped[k] = True
+      i = start - 1
       continue
-    if not any(has_comma[ch] for ch in child_nodes):
-      kept.append(value[lo:hi])
-      continue
-    exposed_commas: list[int] = []
-    cur_children = child_nodes
-    while not exposed_commas and cur_children:
-      next_children: list[int] = []
-      for ch in cur_children:
-        if has_comma[ch]:
-          exposed_commas.extend(commas[ch])
-          next_children.extend(children[ch])
-      cur_children = next_children
-    if not exposed_commas:
-      kept.append(value[lo:hi])
-      continue
-    worklist.extend(
-        reversed(_split_segment(lo, hi, exposed_commas, cur_children, spans))
-    )
+    i -= 1
+
+  kept = [
+      token
+      for idx, piece in enumerate(pieces)
+      if not (dict_dropped[idx] or label_dropped[idx])
+      and (token := piece.strip())
+      and not token.startswith("{")
+      and not token.endswith(_CUSTOM_LABEL)
+  ]
   return ", ".join(kept) or None
 
 

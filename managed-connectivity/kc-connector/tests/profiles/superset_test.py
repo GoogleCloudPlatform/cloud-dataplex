@@ -148,6 +148,8 @@ class SupersetProfileTest(unittest.TestCase):
   def test_names_are_shown_and_links_lead_to_superset(self):
     entries = _run(_superset_records()).entries
 
+    self.assertEqual(entries[_INSTANCE]["entrySource"]["system"], "SUPERSET")
+
     for entry_id, name, resource, external_url, fqn in (
         (
             _DASHBOARD,
@@ -185,7 +187,7 @@ class SupersetProfileTest(unittest.TestCase):
     ):
       with self.subTest(entry_id=entry_id):
         entry = entries[entry_id]
-        self.assertEqual(entry["entrySource"]["system"], "Superset")
+        self.assertEqual(entry["entrySource"]["system"], "SUPERSET")
         self.assertEqual(entry["entrySource"]["displayName"], name)
         self.assertEqual(entry["entrySource"]["resource"], resource)
         self.assertEqual(
@@ -338,8 +340,52 @@ class SupersetProfileTest(unittest.TestCase):
             "region, CASE WHEN col = E'secret, value' THEN 'vip'"
             " END_custom_label, country"
         ),
+        (
+            r"region, CASE WHEN col = 'it\'s, secret' THEN 'vip'"
+            " END_custom_label, country"
+        ),
+        (
+            r"region, CASE WHEN col = 'a, \'b' THEN 1"
+            " END_custom_label, country"
+        ),
+        (
+            r"region, CASE WHEN path = 'C:\' AND tier = 'secret, vip'"
+            " THEN 1 END_custom_label, country"
+        ),
+        (
+            r"region, CASE WHEN path = 'C:\dir, sub\' THEN 1"
+            " END_custom_label, country"
+        ),
+        (
+            r"region, CASE WHEN path = r'C:\' AND tier = 'secret, vip'"
+            " THEN 1 END_custom_label, country"
+        ),
+        (
+            r"region, CASE WHEN path = 'C:\' AND col = 'O''Brien, Jr.'"
+            " THEN 1 END_custom_label, country"
+        ),
         r"region, REGEXP_CONTAINS(x, r'\d+, \w+')_custom_label, country",
         r"region, REGEXP_EXTRACT(col, r'a), b')_custom_label, country",
+        "region, COALESCE(a, b) + COALESCE(c, d)_custom_label, country",
+        (
+            "region, COALESCE(a, b)_custom_label,"
+            " COALESCE(c, d)_custom_label, country"
+        ),
+        "region, CASE WHEN x = 'a, {b' THEN 1 END_custom_label, country",
+        (
+            'region, CASE WHEN payload = \'{"x": [{"a": 1}, {"b": 2},'
+            ' {"c": 3}]}\' THEN \'vip\' END_custom_label, country'
+        ),
+        (
+            "region, CASE WHEN x = 'secret, {a}, c' THEN 'vip'"
+            " END_custom_label, country"
+        ),
+        (
+            'region, CASE WHEN x = \'secret, {"k": "v"}, end\' THEN 1'
+            " END_custom_label, country"
+        ),
+        "region, Customer's Revenue_custom_label, country",
+        "region, Sales (USD_custom_label, country",
     )
     for dimensions in cases:
       with self.subTest(dimensions=dimensions):
@@ -359,6 +405,128 @@ class SupersetProfileTest(unittest.TestCase):
         self.assertNotIn("REGEXP_", written)
         self.assertNotIn("secret_client", written)
         self.assertNotIn("secret, value", written)
+        self.assertNotIn("secret, vip", written)
+        self.assertNotIn("payload", written)
+        self.assertNotIn("O''Brien", written)
+        self.assertNotIn("Customer's Revenue", written)
+        self.assertNotIn("_custom_label", written)
+
+  def test_dict_repr_with_custom_label_and_nested_invalid_braces(self):
+    self.assertEqual(
+        superset._clean_dimensions(  # pylint: disable=protected-access
+            "{'a': 'x_custom_label, y'}, region"
+        ),
+        "region",
+    )
+    self.assertEqual(
+        superset._clean_dimensions(  # pylint: disable=protected-access
+            "{a, {'k': 'v'}, b}bad, region"
+        ),
+        "b}bad, region",
+    )
+    self.assertEqual(
+        superset._clean_dimensions(  # pylint: disable=protected-access
+            "{a, {b, c}d, e}, region"
+        ),
+        "region",
+    )
+    nested_invalid = "{a, " * 2000 + "}x, " * 2000 + "region"
+    self.assertEqual(
+        superset._clean_dimensions(  # pylint: disable=protected-access
+            nested_invalid
+        ),
+        ", ".join(["}x"] * 2000 + ["region"]),
+    )
+    nested_tail = "{a, " * 1000 + "x, " * 1000 + "}" * 1000 + "bad, region"
+    self.assertEqual(
+        superset._clean_dimensions(  # pylint: disable=protected-access
+            nested_tail
+        ),
+        ", ".join(["x"] * 1000 + ["}" * 1000 + "bad", "region"]),
+    )
+    escaped_parity = "{" + "'a, " + r"{a, \'b, " * 800 + "region"
+    self.assertEqual(
+        superset._clean_dimensions(  # pylint: disable=protected-access
+            escaped_parity
+        ),
+        ", ".join([r"\'b"] * 800 + ["region"]),
+    )
+    escaped_then_invalid = (
+        "{"
+        + "'a, "
+        + r"{a, \'b, " * 400
+        + "'"
+        + "{x, " * 400
+        + "}bad, " * 400
+        + "region"
+    )
+    self.assertEqual(
+        superset._clean_dimensions(  # pylint: disable=protected-access
+            escaped_then_invalid
+        ),
+        ", ".join([r"\'b"] * 400 + ["'{x"] + ["}bad"] * 400 + ["region"]),
+    )
+
+  def test_prefix_like_contractions_before_sql_do_not_leak_or_drop_plain_names(
+      self,
+  ):
+    prefix_names = (
+        "n'a",
+        "r's",
+        "b'day",
+        "e'mail",
+        "x'y",
+        "br's",
+        "rb's",
+        "N's",
+        "R's",
+    )
+    cases = [
+        (
+            f"{name}, CASE WHEN x = 'secret, val' THEN 1 END_custom_label",
+            [{"name": name}],
+        )
+        for name in prefix_names
+    ]
+    cases.extend([
+        (
+            "n'a, CASE WHEN col = N'secret, value' THEN 'vip'"
+            " END_custom_label, r's",
+            [{"name": "n'a"}, {"name": "r's"}],
+        ),
+        (
+            "n'a, N'secret, val'_custom_label, country",
+            [{"name": "n'a"}, {"name": "country"}],
+        ),
+        (
+            "n'a, region, CASE WHEN x = 'val' THEN 1 END_custom_label",
+            [{"name": "n'a"}, {"name": "region"}],
+        ),
+        (
+            r"n'a, CASE WHEN path = 'C:\' AND tier = 'secret, vip'"
+            " THEN 1 END_custom_label, country",
+            [{"name": "n'a"}, {"name": "country"}],
+        ),
+        (
+            "CASE WHEN x = 'secret, val' THEN 1 END_custom_label, n'a",
+            [{"name": "n'a"}],
+        ),
+    ])
+    for dimensions, expected in cases:
+      with self.subTest(dimensions=dimensions):
+        records = _superset_records()
+        _aspect(records, _CHART_URN, "ChartInfo")["customProperties"][
+            "Dimensions"
+        ] = dimensions
+
+        result = _run(records)
+
+        self.assertEqual(
+            result.aspects(_CHART)[bi_testing.CHART]["dimensions"], expected
+        )
+        written = result.written.decode("utf-8")
+        self.assertNotIn("CASE WHEN", written)
+        self.assertNotIn("secret", written)
         self.assertNotIn("_custom_label", written)
 
   def test_cross_token_brackets_and_quotes_do_not_leak_sql(self):
@@ -387,6 +555,13 @@ class SupersetProfileTest(unittest.TestCase):
                 " END_custom_label, region"
             ),
             [{"name": "foo (bar)'s"}, {"name": "region"}],
+        ),
+        (
+            (
+                'bad "quote, CASE WHEN x = "secret, val" THEN \'vip\''
+                " END_custom_label, region"
+            ),
+            [{"name": 'bad "quote'}, {"name": "region"}],
         ),
     )
     for dimensions, expected in cases:
