@@ -52,7 +52,8 @@ _EXTRAS_WITHOUT_DATAHUB_EXTRA = frozenset({"dlt"})
 # Sources whose extra pins base DataHub plus its non-vulnerable direct runtime
 # dependencies, omitting an optional dependency with a known CVE (`kerberos`
 # PYSEC-2017-49 for `hive-metastore`; see docs/hive-metastore.md).
-_EXTRAS_WITH_EXPLICIT_DEPS = frozenset({"hive-metastore"})
+_EXTRAS_WITH_EXPLICIT_DEPS = frozenset({"abs", "hive-metastore"})
+_EXTRAS_WITH_PATCHED_WCMATCH = frozenset({"abs"})
 
 
 def _dist_name(requirement: str) -> str:
@@ -81,7 +82,13 @@ class PackagingTest(unittest.TestCase):
               f"acryl-datahub[{source_type}]=={datahub_runner.DATAHUB_VERSION}",
               reqs,
           )
-          self.assertFalse(any(_dist_name(r) == "kerberos" for r in reqs))
+          if source_type == "hive-metastore":
+            self.assertFalse(any(_dist_name(r) == "kerberos" for r in reqs))
+          if source_type in _EXTRAS_WITH_PATCHED_WCMATCH:
+            self.assertTrue(
+                any(r.startswith("wcmatch>=11.2") for r in reqs),
+                f"Expected patched wcmatch>=11.2 in {reqs!r}",
+            )
         else:
           self.assertEqual(
               reqs,

@@ -47,6 +47,25 @@ dependencies = [
 
 [project.optional-dependencies]
 # One extra per source: DataHub's extra of the same name, at the same version.
+# DataHub's abs extra pins wcmatch<11.0.0 (wcmatch==10.2.1, GHSA-53pm-wgxf-c6qf,
+# fixed in 11.2). Pin base DataHub plus the direct abs runtime dependencies
+# with wcmatch>=11.2 so both pip and uv installs receive the patched version.
+abs = [
+    "acryl-datahub==1.7.0.17",
+    "azure-core>=1.38.0,<2.0.0",
+    "azure-identity>=1.21.0,<2.0.0",
+    "azure-storage-blob>=12.19.0,<13.0.0",
+    "azure-storage-file-datalake>=12.14.0,<13.0.0",
+    "cachetools<6.0.0",
+    "datasketches>=5.0.0,<6.0.0",
+    "more-itertools>=8.12.0,<11.0.0",
+    "parse>=1.19.0,<2.0.0",
+    "pyarrow>14.0.0,<24.0.0",
+    "smart-open[azure]>=5.2.1,<8.0.0",
+    "tableschema>=1.20.2,<2.0.0",
+    "ujson>=5.12.1,<6.0.0",
+    "wcmatch>=11.2,<14.0.0",
+]
 aerospike = ["acryl-datahub[aerospike]==1.7.0.17"]
 cassandra = ["acryl-datahub[cassandra]==1.7.0.17"]
 cockroachdb = ["acryl-datahub[cockroachdb]==1.7.0.17"]

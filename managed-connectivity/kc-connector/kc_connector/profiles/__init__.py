@@ -24,6 +24,7 @@ profiles of several sources share.
 from collections.abc import Mapping
 
 from kc_connector.core import model
+from kc_connector.profiles import abs as abs_profile
 from kc_connector.profiles import aerospike
 from kc_connector.profiles import cassandra
 from kc_connector.profiles import cockroachdb
@@ -51,6 +52,7 @@ from kc_connector.profiles import tidb
 from kc_connector.profiles import timescaledb
 
 _PROFILES: tuple[model.Profile, ...] = (
+    abs_profile.AbsProfile(),
     aerospike.AerospikeProfile(),
     cassandra.CassandraProfile(),
     cockroachdb.CockroachDbProfile(),

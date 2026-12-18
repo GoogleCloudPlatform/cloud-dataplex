@@ -20,6 +20,7 @@ To change the connector or to add a source, see
 
 | Source name | Category | Documentation |
 | :-- | :-- | :-- |
+| `abs` | Lakehouse | [Azure Blob Storage](docs/abs.md) |
 | `aerospike` | Database | [Aerospike](docs/aerospike.md) |
 | `cassandra` | Database | [Cassandra](docs/cassandra.md) |
 | `cockroachdb` | Database | [CockroachDB](docs/cockroachdb.md) |
