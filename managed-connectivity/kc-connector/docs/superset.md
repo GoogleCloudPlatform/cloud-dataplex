@@ -137,7 +137,7 @@ when an object is renamed.
 *   **Fully qualified name.** The names use Knowledge Catalog's `superset`
     system: `superset:acme-superset` for the instance and, for example,
     `superset:chart:acme-superset.9` for a chart.
-*   **Entry source.** The system is `Superset`. The display name is the title of
+*   **Entry source.** The system is `SUPERSET`. The display name is the title of
     the object, and `platform_instance` for the instance. The description is the
     description in Superset. The resource is the hierarchy path starting with
     `projects/PROJECT/instances/acme-superset` and built from display names (for
