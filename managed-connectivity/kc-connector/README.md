@@ -37,6 +37,7 @@ To change the connector or to add a source, see
 | `kafka` | Streaming | [Kafka](docs/kafka.md) |
 | `kinesis` | Streaming | [Amazon Kinesis](docs/kinesis.md) |
 | `mariadb` | Database | [MariaDB](docs/mariadb.md) |
+| `metabase` | BI | [Metabase](docs/metabase.md) |
 | `mongodb` | Database | [MongoDB](docs/mongodb.md) |
 | `nifi` | ETL | [Apache NiFi](docs/nifi.md) |
 | `pulsar` | Streaming | [Apache Pulsar](docs/pulsar.md) |
