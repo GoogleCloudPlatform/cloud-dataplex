@@ -1055,7 +1055,11 @@ class NoDatahubUrnOrNameTest(unittest.TestCase):
 
   # Sources that verify import output via profile unit tests rather than a
   # checked-in `tests/testdata/<source>/kc_import.golden.jsonl` file.
-  _SOURCES_WITHOUT_GOLDEN: frozenset[str] = frozenset({"glue", "hive"})
+  _SOURCES_WITHOUT_GOLDEN: frozenset[str] = frozenset({
+      "glue",
+      "hive",
+      "hive-metastore",
+  })
 
   def test_expected_import_file_of_every_source(self):
     paths = sorted(testing_support.TESTDATA.glob("*/kc_import.golden.jsonl"))

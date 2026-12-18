@@ -2111,6 +2111,20 @@ glue = [
 hive = [
     { name = "acryl-datahub", extra = ["hive"] },
 ]
+hive-metastore = [
+    { name = "acryl-datahub" },
+    { name = "cachetools" },
+    { name = "greenlet" },
+    { name = "psycopg2-binary" },
+    { name = "pure-sasl" },
+    { name = "pymetastore" },
+    { name = "pymysql", extra = ["rsa"] },
+    { name = "sqlalchemy" },
+    { name = "sqlglot", extra = ["c"] },
+    { name = "sqlparse" },
+    { name = "tenacity" },
+    { name = "thrift-sasl" },
+]
 informix = [
     { name = "acryl-datahub", extra = ["informix"] },
 ]
@@ -2146,6 +2160,7 @@ timescaledb = [
 requires-dist = [
     { name = "acryl-datahub", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", marker = "extra == 'dlt'", specifier = "==1.7.0.17" },
+    { name = "acryl-datahub", marker = "extra == 'hive-metastore'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["aerospike"], marker = "extra == 'aerospike'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["cassandra"], marker = "extra == 'cassandra'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["cockroachdb"], marker = "extra == 'cockroachdb'", specifier = "==1.7.0.17" },
@@ -2163,11 +2178,22 @@ requires-dist = [
     { name = "acryl-datahub", extras = ["superset"], marker = "extra == 'superset'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["tidb"], marker = "extra == 'tidb'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["timescaledb"], marker = "extra == 'timescaledb'", specifier = "==1.7.0.17" },
+    { name = "cachetools", marker = "extra == 'hive-metastore'", specifier = "<6.0.0" },
     { name = "google-auth", specifier = ">=2.0" },
+    { name = "greenlet", marker = "extra == 'hive-metastore'", specifier = "<4.0.0" },
+    { name = "psycopg2-binary", marker = "extra == 'hive-metastore'", specifier = "<3.0.0" },
+    { name = "pure-sasl", marker = "extra == 'hive-metastore'", specifier = ">=0.6.2,<1.0.0" },
+    { name = "pymetastore", marker = "extra == 'hive-metastore'", specifier = ">=0.4.2,<1.0.0" },
+    { name = "pymysql", extras = ["rsa"], marker = "extra == 'hive-metastore'", specifier = ">=1.0.2,<2.0.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.0" },
+    { name = "sqlalchemy", marker = "extra == 'hive-metastore'", specifier = ">=2.0.0,<2.1" },
+    { name = "sqlglot", extras = ["c"], marker = "extra == 'hive-metastore'", specifier = "==30.12.0" },
+    { name = "sqlparse", marker = "extra == 'hive-metastore'", specifier = ">=0.6.0,<1.0.0" },
+    { name = "tenacity", marker = "extra == 'hive-metastore'", specifier = ">=8.0.1,<9.0.0" },
+    { name = "thrift-sasl", marker = "extra == 'hive-metastore'", specifier = ">=0.4.3,<1.0.0" },
 ]
-provides-extras = ["aerospike", "cassandra", "cockroachdb", "db2", "dlt", "flink", "glue", "hive", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
+provides-extras = ["aerospike", "cassandra", "cockroachdb", "db2", "dlt", "flink", "glue", "hive", "hive-metastore", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
 
 [[package]]
 name = "loguru"
@@ -2864,6 +2890,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/85/4c/9c4e2eff5ab28816b5ab3d615d193294f80a945671cb4e2daa16cd0dd6c8/pydantic_core-2.50.5-pp311-pypy311_pp80-macosx_11_0_arm64.whl", hash = "sha256:ef461e9299ae665fab67c6f054847178b8fd510da10b4ef745a074b922efbf0a", size = 2091110, upload-time = "2026-11-19T12:56:34.328Z" },
     { url = "https://files.pythonhosted.org/packages/a5/38/f0790736e0baf5307b473d123555af947d9bedec509726db5e670c09cd76/pydantic_core-2.50.5-pp311-pypy311_pp80-manylinux_2_28_x86_64.whl", hash = "sha256:1f22c36d952f33bac936273ca0be115693a1d7c1c9496ca7d699e6a338656d6e", size = 2282074, upload-time = "2026-11-19T12:56:35.597Z" },
     { url = "https://files.pythonhosted.org/packages/78/85/8c9120a1910ace8990fdfecbf9beb785e7d642fff94281df2df2b5735a16/pydantic_core-2.50.5-pp311-pypy311_pp80-win_amd64.whl", hash = "sha256:b6f48c4bf1c77ace644b125f168418438fbc9b8e4c3b290915cc7d055d83c8b1", size = 2339507, upload-time = "2026-11-19T12:56:36.826Z" },
+]
+
+[[package]]
+name = "pymetastore"
+version = "0.4.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "thrift" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/2e/40/0a7c04f9460235cc65d7f2a7bfa96fc3f80f7e3ca6755974a77b6c5d0c4d/pymetastore-0.4.2.tar.gz", hash = "sha256:aac164f385446c4dcb8e32edbc369c7ec5107ba6aa16ccee0b1ad826f004552e", size = 134027, upload-time = "2025-11-04T05:42:30.96Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7a/2f/310fa6b18f7ebb6f7949770d716d28f9018f699633c7cd6c6ffe3b925b08/pymetastore-0.4.2-py3-none-any.whl", hash = "sha256:77a08303da633e696e214947aff28842128abf54678fa3cc40a24dabb9114365", size = 132624, upload-time = "2025-11-04T05:42:29.638Z" },
 ]
 
 [[package]]
