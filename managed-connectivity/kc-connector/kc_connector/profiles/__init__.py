@@ -46,6 +46,7 @@ from kc_connector.profiles import mongodb
 from kc_connector.profiles import nifi
 from kc_connector.profiles import pulsar
 from kc_connector.profiles import superset
+from kc_connector.profiles import tableau
 from kc_connector.profiles import tidb
 from kc_connector.profiles import timescaledb
 
@@ -72,6 +73,7 @@ _PROFILES: tuple[model.Profile, ...] = (
     nifi.NifiProfile(),
     pulsar.PulsarProfile(),
     superset.SupersetProfile(),
+    tableau.TableauProfile(),
     tidb.TidbProfile(),
     timescaledb.TimescaleDbProfile(),
 )

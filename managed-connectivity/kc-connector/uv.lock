@@ -173,6 +173,10 @@ superset = [
     { name = "requests" },
     { name = "sqlglot", extra = ["c"] },
 ]
+tableau = [
+    { name = "sqlglot", extra = ["c"] },
+    { name = "tableauserverclient" },
+]
 tidb = [
     { name = "boto3" },
     { name = "botocore" },
@@ -1358,6 +1362,15 @@ wheels = [
 ]
 
 [[package]]
+name = "defusedxml"
+version = "0.7.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/0f/d5/c66da9b79e5bdb124974bfe172b4daf3c984ebd9c2a06e2b8a4dc7331c72/defusedxml-0.7.1.tar.gz", hash = "sha256:1bb3032db185915b62d7c6209c5a8792be6a32ab2fedacc84e01b52c51aa3e69", size = 75520, upload-time = "2021-03-08T10:59:26.269Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/07/6c/aa3f2f849e01cb6a001cd8554a88d4c77c5c1a31c95bdf1cf9301e6d9ef4/defusedxml-0.7.1-py2.py3-none-any.whl", hash = "sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61", size = 25604, upload-time = "2021-03-08T10:59:24.45Z" },
+]
+
+[[package]]
 name = "deprecated"
 version = "1.3.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2299,6 +2312,9 @@ pulsar = [
 superset = [
     { name = "acryl-datahub", extra = ["superset"] },
 ]
+tableau = [
+    { name = "acryl-datahub", extra = ["tableau"] },
+]
 tidb = [
     { name = "acryl-datahub", extra = ["tidb"] },
 ]
@@ -2331,6 +2347,7 @@ requires-dist = [
     { name = "acryl-datahub", extras = ["nifi"], marker = "extra == 'nifi'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["pulsar"], marker = "extra == 'pulsar'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["superset"], marker = "extra == 'superset'", specifier = "==1.7.0.17" },
+    { name = "acryl-datahub", extras = ["tableau"], marker = "extra == 'tableau'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["tidb"], marker = "extra == 'tidb'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["timescaledb"], marker = "extra == 'timescaledb'", specifier = "==1.7.0.17" },
     { name = "cachetools", marker = "extra == 'hive-metastore'", specifier = "<6.0.0" },
@@ -2348,7 +2365,7 @@ requires-dist = [
     { name = "tenacity", marker = "extra == 'hive-metastore'", specifier = ">=8.0.1,<9.0.0" },
     { name = "thrift-sasl", marker = "extra == 'hive-metastore'", specifier = ">=0.4.3,<1.0.0" },
 ]
-provides-extras = ["aerospike", "cassandra", "cockroachdb", "cube", "db2", "dlt", "flink", "glue", "grafana", "hex", "hive", "hive-metastore", "iceberg", "informix", "kafka", "kinesis", "mariadb", "metabase", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
+provides-extras = ["aerospike", "cassandra", "cockroachdb", "cube", "db2", "dlt", "flink", "glue", "grafana", "hex", "hive", "hive-metastore", "iceberg", "informix", "kafka", "kinesis", "mariadb", "metabase", "mongodb", "nifi", "pulsar", "superset", "tableau", "tidb", "timescaledb"]
 
 [[package]]
 name = "loguru"
@@ -4237,6 +4254,22 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b3/08/efd28d49162ce89c2ad61a88bd80e11fb77bc9f6c145402589112d38f8af/strictyaml-1.7.3.tar.gz", hash = "sha256:22f854a5fcab42b5ddba8030a0e4be51ca89af0267961c8d6cfa86395586c407", size = 115206, upload-time = "2023-03-10T12:50:27.062Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/96/7c/a81ef5ef10978dd073a854e0fa93b5d8021d0594b639cc8f6453c3c78a1d/strictyaml-1.7.3-py3-none-any.whl", hash = "sha256:fb5c8a4edb43bebb765959e420f9b3978d7f1af88c80606c03fb420888f5d1c7", size = 123917, upload-time = "2023-03-10T12:50:17.242Z" },
+]
+
+[[package]]
+name = "tableauserverclient"
+version = "0.40"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "defusedxml" },
+    { name = "packaging" },
+    { name = "requests" },
+    { name = "typing-extensions" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d4/57/4e661856ceb051acf97998cb0e75ab5300aaa29cd36937c1eca18ea3921b/tableauserverclient-0.40.tar.gz", hash = "sha256:544f38b9d4b46846ebe98b668d249e303bc5e73403fd966513918a12ce59db02", size = 630725, upload-time = "2026-02-03T20:21:08.907Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6b/70/580952c49ded142c48cfe3999d8b4ff657f412f1c9616fbcdb6d6b3a6cec/tableauserverclient-0.40-py3-none-any.whl", hash = "sha256:346e092ae8a5237309c0638107074f6d84312dca7ca73f16fd26ac75d1ebe2fc", size = 214090, upload-time = "2026-02-03T20:21:07.222Z" },
 ]
 
 [[package]]
