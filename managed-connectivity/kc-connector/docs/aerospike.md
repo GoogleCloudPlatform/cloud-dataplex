@@ -32,7 +32,7 @@ restrictions, output files, and network behavior.
 Install the connector with the Aerospike extra in an isolated, ephemeral Python
 virtual environment or container, pinned to a signed release tag (replace `TAG`
 with the latest `kc-connector-v*` release tag, for example
-`kc-connector-v0.1.0`). For details, see
+`kc-connector-v1.0.0`). For details, see
 [Install the connector](../README.md#install-the-connector) in the README.
 
 ```bash

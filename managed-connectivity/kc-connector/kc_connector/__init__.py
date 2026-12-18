@@ -21,4 +21,4 @@ what the sources of one category share, and `profiles` holds one module per
 source and what the profiles of several sources share.
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

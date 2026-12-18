@@ -201,7 +201,7 @@ class CliTest(CliTestCase):
     for arguments in (("--version",), ("run", "--version")):
       with self.subTest(arguments=arguments):
         status, stdout, _ = self.main(*arguments)
-        self.assertEqual((status, stdout), (0, "0.1.0\n"))
+        self.assertEqual((status, stdout), (0, "1.0.0\n"))
 
   def test_refusal_is_one_line_whatever_text_it_quotes(self):
     self.datahub = testing_support.FakeDatahub(
