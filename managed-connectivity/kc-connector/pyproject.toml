@@ -59,6 +59,7 @@ dlt = ["acryl-datahub==1.7.0.17"]
 flink = ["acryl-datahub[flink]==1.7.0.17"]
 glue = ["acryl-datahub[glue]==1.7.0.17"]
 grafana = ["acryl-datahub[grafana]==1.7.0.17"]
+hex = ["acryl-datahub[hex]==1.7.0.17"]
 hive = ["acryl-datahub[hive]==1.7.0.17"]
 # DataHub's hive-metastore extra also pins kerberos<2,>=1.3 (PYSEC-2017-49,
 # sdist-only C extension with no upstream fix). Omit kerberos here and
