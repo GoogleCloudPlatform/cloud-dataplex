@@ -50,6 +50,7 @@ dependencies = [
 aerospike = ["acryl-datahub[aerospike]==1.7.0.17"]
 cassandra = ["acryl-datahub[cassandra]==1.7.0.17"]
 cockroachdb = ["acryl-datahub[cockroachdb]==1.7.0.17"]
+cube = ["acryl-datahub[cube]==1.7.0.17"]
 db2 = ["acryl-datahub[db2]==1.7.0.17"]
 # DataHub's dlt extra only adds the optional dlt library, which the extractor
 # uses for run history; without it, it reads the pipelines' state from disk.

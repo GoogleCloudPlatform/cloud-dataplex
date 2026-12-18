@@ -27,6 +27,7 @@ from kc_connector.core import model
 from kc_connector.profiles import aerospike
 from kc_connector.profiles import cassandra
 from kc_connector.profiles import cockroachdb
+from kc_connector.profiles import cube
 from kc_connector.profiles import db2
 from kc_connector.profiles import dlt
 from kc_connector.profiles import flink
@@ -49,6 +50,7 @@ _PROFILES: tuple[model.Profile, ...] = (
     aerospike.AerospikeProfile(),
     cassandra.CassandraProfile(),
     cockroachdb.CockroachDbProfile(),
+    cube.CubeProfile(),
     db2.Db2Profile(),
     dlt.DltProfile(),
     flink.FlinkProfile(),
