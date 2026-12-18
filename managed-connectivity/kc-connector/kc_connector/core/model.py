@@ -200,7 +200,8 @@ class SourceObject:
     display_name: The object's name as the source system shows it, when the
       object's `name` is a stable ID instead. None: `name` is shown. The core
       writes it to `entrySource.displayName` and uses it in the readable path in
-      `entrySource.resource`; it is never part of the entry ID.
+      `entrySource.resource` (unless `resource_name` is set); it is never part
+      of the entry ID.
     fqn_name: The object's segment in the fully qualified names of the object
       and of the objects below it, when it is not `name`. None: `name`.
     fqn_segments: Multiple FQN segments contributed by this object and inherited
@@ -223,6 +224,9 @@ class SourceObject:
     fqn: The parts of the object's fully qualified name, for an object whose
       name does not follow the form of its level. None: the core builds the
       name. `omit_fqn` on the object or an ancestor still omits it.
+    resource_name: The object's segment in `entrySource.resource` when it
+      differs from `shown_name` (for example a full relative path whose leaf is
+      shown as `display_name`). None or empty: `shown_name`.
     region: Cloud region of the object, written to `source-metadata.region` when
       set. None when the source has no cloud region.
     synthetic: True for an intermediate hierarchy object synthesized by the
@@ -260,6 +264,7 @@ class SourceObject:
   omit_fqn: bool = False
   omit_own_fqn: bool = False
   resource: str | None = None
+  resource_name: str | None = None
   fqn: FqnForm | None = None
   region: str | None = None
   synthetic: bool = False
