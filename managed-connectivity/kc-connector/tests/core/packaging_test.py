@@ -49,6 +49,10 @@ _DIST_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+")
 # uses only to read run history; without it, the extractor reads the
 # pipelines' state and schemas from disk.
 _EXTRAS_WITHOUT_DATAHUB_EXTRA = frozenset({"dlt"})
+# Sources whose extra pins base DataHub plus its non-vulnerable direct runtime
+# dependencies, omitting an optional dependency with a known CVE (`kerberos`
+# PYSEC-2017-49 for `hive-metastore`; see docs/hive-metastore.md).
+_EXTRAS_WITH_EXPLICIT_DEPS = frozenset({"hive-metastore"})
 
 
 def _dist_name(requirement: str) -> str:
@@ -71,6 +75,13 @@ class PackagingTest(unittest.TestCase):
       with self.subTest(source_type=source_type):
         if source_type in _EXTRAS_WITHOUT_DATAHUB_EXTRA:
           self.assertEqual(reqs, [expected])
+        elif source_type in _EXTRAS_WITH_EXPLICIT_DEPS:
+          self.assertIn(expected, reqs)
+          self.assertNotIn(
+              f"acryl-datahub[{source_type}]=={datahub_runner.DATAHUB_VERSION}",
+              reqs,
+          )
+          self.assertFalse(any(_dist_name(r) == "kerberos" for r in reqs))
         else:
           self.assertEqual(
               reqs,

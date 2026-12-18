@@ -28,6 +28,7 @@ To change the connector or to add a source, see
 | `flink` | ETL | [Apache Flink](docs/flink.md) |
 | `glue` | Lakehouse | [AWS Glue Data Catalog](docs/glue.md) |
 | `hive` | Lakehouse | [Apache Hive](docs/hive.md) |
+| `hive-metastore` | Lakehouse | [Hive Metastore](docs/hive-metastore.md) |
 | `informix` | Database | [Informix](docs/informix.md) |
 | `kafka` | Streaming | [Kafka](docs/kafka.md) |
 | `kinesis` | Streaming | [Amazon Kinesis](docs/kinesis.md) |
