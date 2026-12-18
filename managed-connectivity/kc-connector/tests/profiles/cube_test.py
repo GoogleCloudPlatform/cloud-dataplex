@@ -34,6 +34,7 @@ from kc_connector import profiles
 from kc_connector.categories import bi
 from kc_connector.core import errors
 from kc_connector.core import recipe as recipe_lib
+from kc_connector.core import redaction
 from kc_connector.profiles import cube
 from tests import bi_testing
 from tests import testing_support
@@ -573,6 +574,27 @@ class CubeProfileTest(unittest.TestCase):
         self.assertIn(f"source.config.{setting}", message)
         self.assertIn(expected_reason, message)
 
+  def test_emit_semantic_model_entities_must_be_false_or_omitted(self):
+    all_profiles = profiles.by_source_type()
+
+    checked = recipe_lib.check(_cube_recipe(), all_profiles)
+    self.assertEqual(checked.key, "acme-cube")
+
+    false_recipe = _cube_recipe()
+    false_recipe["source"]["config"]["emit_semantic_model_entities"] = False
+    checked = recipe_lib.check(false_recipe, all_profiles)
+    self.assertEqual(checked.key, "acme-cube")
+
+    true_recipe = _cube_recipe()
+    true_recipe["source"]["config"]["emit_semantic_model_entities"] = True
+    with self.assertRaises(errors.RefusalError) as refused:
+      recipe_lib.check(true_recipe, all_profiles)
+
+    message = str(refused.exception)
+    self.assertIn("source.config.emit_semantic_model_entities", message)
+    self.assertIn("semanticModel and metric entities", message)
+    self.assertIn("deletes existing view entries", message)
+
 
 class CubeRecipeTemplateTest(unittest.TestCase):
 
@@ -598,6 +620,7 @@ class CubeRecipeTemplateTest(unittest.TestCase):
     self.assertEqual(
         self.config["api_url"], "https://cube.example.com/cubejs-api"
     )
+    self.assertEqual(self.config["stateful_ingestion"], {"enabled": False})
     self.assertEqual(self.config["api_token"], "${CUBE_API_TOKEN}")
 
   def test_template_calls_the_extraction_library_the_extractor(self):
@@ -618,6 +641,40 @@ class CubeRecipeTemplateTest(unittest.TestCase):
     ):
       with self.subTest(setting=setting):
         self.assertEqual(fixture[setting], self.config[setting])
+
+  def test_api_token_and_api_url_userinfo_are_redacted(self):
+    profile = cube.CubeProfile()
+    template_secrets = redaction.secret_texts(self.recipe, profile)
+    self.assertIn("${CUBE_API_TOKEN}", template_secrets)
+    self.assertNotIn("acme-cube", template_secrets)
+
+    recipe = _cube_recipe()
+    uri = "https://cube-user:not-a-real-uri-pw@cube.example.com/cubejs-api"
+    recipe["source"]["config"]["api_url"] = uri
+    recipe["source"]["config"]["api_token"] = "not-a-real-api-token"
+
+    secrets = redaction.secret_texts(recipe, profile)
+
+    for secret in (
+        "not-a-real-api-token",
+        uri,
+        "cube-user:not-a-real-uri-pw",
+        "not-a-real-uri-pw",
+    ):
+      with self.subTest(secret=secret):
+        self.assertIn(secret, secrets)
+    self.assertNotIn("acme-cube", secrets)
+    redacted = redaction.redact(
+        f"auth failed for not-a-real-api-token at {uri}"
+        " (password not-a-real-uri-pw)",
+        secrets,
+    )
+    for secret in (
+        "not-a-real-api-token",
+        "cube-user",
+        "not-a-real-uri-pw",
+    ):
+      self.assertNotIn(secret, redacted)
 
 
 if __name__ == "__main__":

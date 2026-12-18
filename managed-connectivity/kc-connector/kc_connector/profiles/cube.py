@@ -123,6 +123,16 @@ class CubeProfile(model.Profile):
               " schema fields lose their MEASURE/DIMENSION semantics"
           ),
       ),
+      model.RecipeRule(
+          setting="emit_semantic_model_entities",
+          allowed=(False,),
+          required=False,
+          reason=(
+              "otherwise the extractor emits semanticModel and metric entities"
+              " instead of view datasets, which drops views and deletes"
+              " existing view entries"
+          ),
+      ),
   )
   normal_warnings = ()
   aspects_read = frozenset({
