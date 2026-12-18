@@ -384,6 +384,27 @@ class SupersetProfileTest(unittest.TestCase):
             'region, CASE WHEN x = \'secret, {"k": "v"}, end\' THEN 1'
             " END_custom_label, country"
         ),
+        "region, CASE WHEN x = 'secret, val'THEN 1 END_custom_label, country",
+        'region, CASE WHEN x = "secret, val"THEN 1 END_custom_label, country',
+        (
+            r"region, CASE WHEN x = 'it\'s, secret'THEN 1"
+            " END_custom_label, country"
+        ),
+        (
+            "region, CASE WHEN x = 'a, b'THEN'd'ELSE'c'"
+            "END_custom_label, country"
+        ),
+        (
+            r"region, CASE WHEN path = 'C:\'AND tier = 'secret, vip'"
+            "THEN 1 END_custom_label, country"
+        ),
+        "region, `col, secret`_custom_label, country",
+        "region, `col``s, secret`_custom_label, country",
+        "region, `col, secret`AS alias_custom_label, country",
+        (
+            "region, CASE WHEN `col, secret` = 'val, secret'"
+            " THEN 1 END_custom_label, country"
+        ),
         "region, Customer's Revenue_custom_label, country",
         "region, Sales (USD_custom_label, country",
     )
@@ -466,6 +487,36 @@ class SupersetProfileTest(unittest.TestCase):
         ),
         ", ".join([r"\'b"] * 400 + ["'{x"] + ["}bad"] * 400 + ["region"]),
     )
+    repeated_escaped_open = ", ".join([r"{'\'"] * 2000 + ["region"])
+    self.assertEqual(
+        superset._clean_dimensions(  # pylint: disable=protected-access
+            repeated_escaped_open
+        ),
+        "region",
+    )
+    repeated_escaped_close = ", ".join(
+        [r"{'\'"] * 1000 + ["'}x"] * 1000 + ["region"]
+    )
+    self.assertEqual(
+        superset._clean_dimensions(  # pylint: disable=protected-access
+            repeated_escaped_close
+        ),
+        ", ".join(["'}x"] * 1000 + ["region"]),
+    )
+
+  def test_plain_backtick_dimensions_are_preserved(self):
+    for dimensions, expected in (
+        ("region, `my_col`", "region, `my_col`"),
+        ("`a, b`", "`a, b`"),
+        ("region, `col, secret`_custom_label", "region"),
+    ):
+      with self.subTest(dimensions=dimensions):
+        self.assertEqual(
+            superset._clean_dimensions(  # pylint: disable=protected-access
+                dimensions
+            ),
+            expected,
+        )
 
   def test_prefix_like_contractions_before_sql_do_not_leak_or_drop_plain_names(
       self,
@@ -510,6 +561,27 @@ class SupersetProfileTest(unittest.TestCase):
         (
             "CASE WHEN x = 'secret, val' THEN 1 END_custom_label, n'a",
             [{"name": "n'a"}],
+        ),
+        (
+            "o'brien, CASE WHEN x = 'secret, val'THEN 1 END_custom_label",
+            [{"name": "o'brien"}],
+        ),
+        (
+            "n'a, CASE WHEN x = 'secret, val'THEN 1 END_custom_label",
+            [{"name": "n'a"}],
+        ),
+        (
+            r"n'a, CASE WHEN path = 'C:\'AND tier = 'secret, vip'"
+            "THEN 1 END_custom_label, country",
+            [{"name": "n'a"}, {"name": "country"}],
+        ),
+        (
+            "n'a, Customer's Revenue_custom_label, country",
+            [{"name": "n'a"}, {"name": "country"}],
+        ),
+        (
+            "o'brien_custom_label, region",
+            [{"name": "region"}],
         ),
     ])
     for dimensions, expected in cases:

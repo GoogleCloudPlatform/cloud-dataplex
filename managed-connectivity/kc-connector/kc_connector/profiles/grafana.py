@@ -92,6 +92,15 @@ class GrafanaProfile(model.Profile):
               " or queries"
           ),
       ),
+      model.RecipeRule(
+          setting="skip_text_panels",
+          allowed=(False,),
+          required=False,
+          reason=(
+              "otherwise the extractor skips text panels and the import"
+              " deletes existing text panel entries"
+          ),
+      ),
   )
   normal_warnings = ()
   aspects_read = frozenset({
@@ -183,7 +192,7 @@ class _Conversion:
     entity = self._by_urn.get(urn)
     if entity is None or entity.entity_type != "container":
       return None
-    type_names = entity.aspects.get("subTypes", {}).get("typeNames")
+    type_names = _aspect(entity, "subTypes").get("typeNames")
     if not isinstance(type_names, list) or len(type_names) != 1:
       return None
     return type_names[0] if type_names[0] in ("Folder", "Dashboard") else None
@@ -212,7 +221,7 @@ class _Conversion:
   ) -> model.SourceObject | model.Skipped | model.Problem:
     """Maps a container: a folder, or the second form of a dashboard."""
     kind = self._container_kind(entity.urn)
-    info = entity.aspects.get("containerProperties", {})
+    info = _aspect(entity, "containerProperties")
     custom = bi_common.custom_properties(info)
     if kind == "Dashboard":
       uid = custom.get("dashboard_id")
@@ -251,7 +260,7 @@ class _Conversion:
   ) -> model.SourceObject | model.Problem:
     """Maps a dashboard; its folder is the one that holds its container."""
     uid = bi_common.own_id(entity.urn, "urn:li:dashboard:(grafana,", self._key)
-    info = entity.aspects.get("dashboardInfo", {})
+    info = _aspect(entity, "dashboardInfo")
     title = bi_common.text(info.get("title"))
     if uid is None or title is None:
       return model.Problem(
@@ -300,7 +309,7 @@ class _Conversion:
   def _panel(self, entity: model.Entity) -> model.SourceObject | model.Problem:
     """Maps a chart to a panel of its dashboard."""
     panel = bi_common.own_id(entity.urn, "urn:li:chart:(grafana,", self._key)
-    info = entity.aspects.get("chartInfo", {})
+    info = _aspect(entity, "chartInfo")
     title = bi_common.text(info.get("title"))
     dashboard = self._dashboard_of(entity)
     if panel is None or title is None or dashboard is None:
@@ -346,7 +355,7 @@ class _Conversion:
 
   def _query(self, entity: model.Entity) -> model.SourceObject | model.Problem:
     """Maps a dataset to the query of a panel."""
-    info = entity.aspects.get("datasetProperties", {})
+    info = _aspect(entity, "datasetProperties")
     custom = bi_common.custom_properties(info)
     name = bi_common.text(info.get("name"))
     dashboard = self._dashboard_of(entity)
@@ -368,7 +377,7 @@ class _Conversion:
     query = f"{uid}.{panel}"
     aspects = bi_common.shared_aspects(entity)
     language = bi_common.text(
-        entity.aspects.get("viewProperties", {}).get("viewLanguage")
+        _aspect(entity, "viewProperties").get("viewLanguage")
     )
     if language:
       aspects[bi.DATASET_MODEL_ASPECT] = {"queryLanguage": language}
@@ -395,13 +404,17 @@ class _Conversion:
     )
 
 
+def _aspect(entity: model.Entity, name: str) -> Mapping[str, Any]:
+  """Returns an aspect payload if it is a mapping, else an empty mapping."""
+  aspect = entity.aspects.get(name)
+  return aspect if isinstance(aspect, Mapping) else {}
+
+
 def _container_urn(entity: model.Entity) -> str | None:
   """Returns the URN of the container that holds an entity, if it names one."""
-  return bi_common.text(entity.aspects.get("container", {}).get("container"))
+  return bi_common.text(_aspect(entity, "container").get("container"))
 
 
 def _custom(container: model.Entity) -> Mapping[str, str]:
   """Returns the facts that the extractor writes on a container."""
-  return bi_common.custom_properties(
-      container.aspects.get("containerProperties", {})
-  )
+  return bi_common.custom_properties(_aspect(container, "containerProperties"))
