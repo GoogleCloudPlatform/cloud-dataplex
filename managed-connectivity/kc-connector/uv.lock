@@ -75,6 +75,10 @@ cockroachdb = [
     { name = "sqlglot", extra = ["c"] },
     { name = "sqlparse" },
 ]
+cube = [
+    { name = "requests" },
+    { name = "sqlglot", extra = ["c"] },
+]
 db2 = [
     { name = "cachetools" },
     { name = "greenlet" },
@@ -2215,6 +2219,9 @@ cassandra = [
 cockroachdb = [
     { name = "acryl-datahub", extra = ["cockroachdb"] },
 ]
+cube = [
+    { name = "acryl-datahub", extra = ["cube"] },
+]
 db2 = [
     { name = "acryl-datahub", extra = ["db2"] },
 ]
@@ -2286,6 +2293,7 @@ requires-dist = [
     { name = "acryl-datahub", extras = ["aerospike"], marker = "extra == 'aerospike'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["cassandra"], marker = "extra == 'cassandra'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["cockroachdb"], marker = "extra == 'cockroachdb'", specifier = "==1.7.0.17" },
+    { name = "acryl-datahub", extras = ["cube"], marker = "extra == 'cube'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["db2"], marker = "extra == 'db2'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["flink"], marker = "extra == 'flink'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["glue"], marker = "extra == 'glue'", specifier = "==1.7.0.17" },
@@ -2316,7 +2324,7 @@ requires-dist = [
     { name = "tenacity", marker = "extra == 'hive-metastore'", specifier = ">=8.0.1,<9.0.0" },
     { name = "thrift-sasl", marker = "extra == 'hive-metastore'", specifier = ">=0.4.3,<1.0.0" },
 ]
-provides-extras = ["aerospike", "cassandra", "cockroachdb", "db2", "dlt", "flink", "glue", "hive", "hive-metastore", "iceberg", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
+provides-extras = ["aerospike", "cassandra", "cockroachdb", "cube", "db2", "dlt", "flink", "glue", "hive", "hive-metastore", "iceberg", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
 
 [[package]]
 name = "loguru"

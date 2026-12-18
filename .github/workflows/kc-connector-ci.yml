@@ -95,7 +95,7 @@ jobs:
         run: |
           python -m venv "${RUNNER_TEMP}/kc-venv"
           "${RUNNER_TEMP}/kc-venv/bin/pip" install --upgrade pip
-          "${RUNNER_TEMP}/kc-venv/bin/pip" install '.[mongodb,aerospike,cockroachdb,db2,dlt,flink,glue,hive,hive-metastore,iceberg,informix,mariadb,nifi,tidb,timescaledb,kafka,kinesis,pulsar,superset]'
+          "${RUNNER_TEMP}/kc-venv/bin/pip" install '.[mongodb,aerospike,cockroachdb,cube,db2,dlt,flink,glue,hive,hive-metastore,iceberg,informix,mariadb,nifi,tidb,timescaledb,kafka,kinesis,pulsar,superset]'
 
       - name: Smoke-test CLI, packaged recipe, license, and extractor plugin
         run: |
@@ -123,7 +123,7 @@ jobs:
           assert dnspython_ver >= version.Version("2.9.2"), (
               f"Expected dnspython>=2.9.2, got {dnspython_ver}"
           )
-          for source in ("mongodb", "aerospike", "cockroachdb", "db2", "dlt", "flink", "glue", "hive", "hive-metastore", "iceberg", "informix", "mariadb", "nifi", "tidb", "timescaledb", "kafka", "kinesis", "pulsar", "superset"):
+          for source in ("mongodb", "aerospike", "cockroachdb", "cube", "db2", "dlt", "flink", "glue", "hive", "hive-metastore", "iceberg", "informix", "mariadb", "nifi", "tidb", "timescaledb", "kafka", "kinesis", "pulsar", "superset"):
             recipe = pathlib.Path(kc_connector.__path__[0]) / "recipes" / f"{source}.yaml"
             assert recipe.is_file(), f"Missing packaged recipe: {recipe}"
             assert "site-packages" in str(recipe), f"Expected non-editable install: {recipe}"
@@ -149,7 +149,7 @@ jobs:
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/kc-uv-venv
         run: |
-          uv sync --frozen --no-dev --extra mongodb --extra aerospike --extra cockroachdb --extra db2 --extra dlt --extra flink --extra glue --extra hive --extra hive-metastore --extra iceberg --extra informix --extra mariadb --extra nifi --extra tidb --extra timescaledb --extra kafka --extra kinesis --extra pulsar --extra superset
+          uv sync --frozen --no-dev --extra mongodb --extra aerospike --extra cockroachdb --extra cube --extra db2 --extra dlt --extra flink --extra glue --extra hive --extra hive-metastore --extra iceberg --extra informix --extra mariadb --extra nifi --extra tidb --extra timescaledb --extra kafka --extra kinesis --extra pulsar --extra superset
           "${RUNNER_TEMP}/kc-uv-venv/bin/kc-connector" --version
           "${RUNNER_TEMP}/kc-uv-venv/bin/python" -P - <<'EOF'
           import importlib.metadata
@@ -166,7 +166,7 @@ jobs:
           assert dnspython_ver >= version.Version("2.9.2"), (
               f"Expected dnspython>=2.9.2, got {dnspython_ver}"
           )
-          for source in ("mongodb", "aerospike", "cockroachdb", "db2", "dlt", "flink", "glue", "hive", "hive-metastore", "iceberg", "informix", "mariadb", "nifi", "tidb", "timescaledb", "kafka", "kinesis", "pulsar", "superset"):
+          for source in ("mongodb", "aerospike", "cockroachdb", "cube", "db2", "dlt", "flink", "glue", "hive", "hive-metastore", "iceberg", "informix", "mariadb", "nifi", "tidb", "timescaledb", "kafka", "kinesis", "pulsar", "superset"):
             assert source_registry.source_registry.get(source) is not None
           print(
               "uv sync --frozen OK:",
