@@ -88,6 +88,13 @@ flink = [
     { name = "requests" },
     { name = "tenacity" },
 ]
+glue = [
+    { name = "boto3" },
+    { name = "botocore" },
+    { name = "cachetools" },
+    { name = "sqlglot", extra = ["c"] },
+    { name = "sqlparse" },
+]
 informix = [
     { name = "jdk4py" },
     { name = "jpype1" },
@@ -1947,6 +1954,9 @@ dlt = [
 flink = [
     { name = "acryl-datahub", extra = ["flink"] },
 ]
+glue = [
+    { name = "acryl-datahub", extra = ["glue"] },
+]
 informix = [
     { name = "acryl-datahub", extra = ["informix"] },
 ]
@@ -1987,6 +1997,7 @@ requires-dist = [
     { name = "acryl-datahub", extras = ["cockroachdb"], marker = "extra == 'cockroachdb'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["db2"], marker = "extra == 'db2'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["flink"], marker = "extra == 'flink'", specifier = "==1.7.0.17" },
+    { name = "acryl-datahub", extras = ["glue"], marker = "extra == 'glue'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["informix"], marker = "extra == 'informix'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["kafka"], marker = "extra == 'kafka'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["kinesis"], marker = "extra == 'kinesis'", specifier = "==1.7.0.17" },
@@ -2001,7 +2012,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.0" },
 ]
-provides-extras = ["aerospike", "cassandra", "cockroachdb", "db2", "dlt", "flink", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
+provides-extras = ["aerospike", "cassandra", "cockroachdb", "db2", "dlt", "flink", "glue", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
 
 [[package]]
 name = "loguru"
