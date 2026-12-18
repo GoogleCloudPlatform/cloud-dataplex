@@ -28,6 +28,7 @@ To change the connector or to add a source, see
 | `dlt` | ETL | [dlt](docs/dlt.md) |
 | `flink` | ETL | [Apache Flink](docs/flink.md) |
 | `glue` | Lakehouse | [AWS Glue Data Catalog](docs/glue.md) |
+| `grafana` | BI | [Grafana](docs/grafana.md) |
 | `hive` | Lakehouse | [Apache Hive](docs/hive.md) |
 | `hive-metastore` | Lakehouse | [Hive Metastore](docs/hive-metastore.md) |
 | `iceberg` | Lakehouse | [Apache Iceberg](docs/iceberg.md) |
