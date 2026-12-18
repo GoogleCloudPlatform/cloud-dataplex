@@ -175,7 +175,8 @@ class SourceObject:
       DataHub's output or from the recipe and is in the source system's terms:
       no DataHub identifier and no property name that is DataHub's. Empty if
       there are none; the core then writes no properties for the entry, unless
-      the object has a schema: the core adds `schema_fields_omitted` for it.
+      the object has a schema or `omitted_schema_fields`: the core adds
+      `schema_fields_omitted` for it.
     urn: URN of the DataHub entity the object was built from. None only for the
       top-level object, which DataHub emits no entity for. The core uses it to
       account for the entities and to place the object; it is never written to
@@ -214,9 +215,11 @@ class SourceObject:
     omit_own_fqn: If True on this object, `fullyQualifiedName` is omitted from
       this entry only without suppressing descendants' FQNs.
     resource: The `entrySource.resource` of the entry, for example the object's
-      URL in the source system. None: the core writes the readable path of the
-      shown names from the top level down if the category has chained entry IDs,
-      and no resource if it has flat ones.
+      URL in the source system. None: the core writes `projects/{project}/...`
+      paths when `resource_with_project` is enabled, the readable path of the
+      shown names when the category has chained entry IDs and
+      `resource_with_project` is False, and no resource when it has flat entry
+      IDs and `resource_with_project` is False.
     fqn: The parts of the object's fully qualified name, for an object whose
       name does not follow the form of its level. None: the core builds the
       name. `omit_fqn` on the object or an ancestor still omits it.
@@ -226,6 +229,14 @@ class SourceObject:
       profile because DataHub emits no entity for it (for example Pulsar tenants
       and namespaces). Its `urn` is an internal linking key only and must be
       referenced as `parent_urn` by at least one object.
+    omitted_schema_fields: Field paths left out when the extractor gave fields
+      and every one was omitted, so `schema` is None. Must be empty when
+      `schema` is set (use `schema.omitted_paths` instead). The core writes
+      `schema_fields_omitted` with them and includes them in the run summary.
+
+  Raises:
+    ValueError: `omitted_schema_fields` is not a tuple, or both `schema` and
+      `omitted_schema_fields` are set.
   """
 
   level: str
@@ -252,6 +263,19 @@ class SourceObject:
   fqn: FqnForm | None = None
   region: str | None = None
   synthetic: bool = False
+  omitted_schema_fields: tuple[str, ...] = ()
+
+  def __post_init__(self) -> None:
+    if not isinstance(self.omitted_schema_fields, tuple):
+      raise ValueError(
+          "omitted_schema_fields must be a tuple of field paths, got"
+          f" {self.omitted_schema_fields!r}."
+      )
+    if self.schema is not None and self.omitted_schema_fields:
+      raise ValueError(
+          "omitted_schema_fields must be empty when schema is set;"
+          " record omitted paths on schema.omitted_paths instead."
+      )
 
   @property
   def shown_name(self) -> str:
@@ -545,8 +569,9 @@ class CategoryMapping:
     resource_with_project: When True, `entrySource.resource` is formatted as
       `projects/{project}/{resource_segment}/{name}/...` using the project from
       the target entry group and each level's `resource_segment` (or
-      `id_segment`). When False, `entrySource.resource` is the slash-joined
-      display names. A profile can override this via
+      `id_segment`), for both chained and flat categories. When False,
+      `entrySource.resource` is the slash-joined display names on chained
+      categories and omitted on flat categories. A profile can override this via
       `Profile.resource_with_project`.
     system_aspects: IDs of the further optional aspect types of Knowledge
       Catalog itself, in the system types project like the schema aspect type,
@@ -761,13 +786,13 @@ class Profile(abc.ABC):
       `source-metadata.properties`, overwriting any same-named property the
       profile returned on the object.
     resource_with_project: Optional per-profile override of
-      `CategoryMapping.resource_with_project` for categories with chained entry
-      IDs when an object does not set `resource` explicitly. None (default): use
+      `CategoryMapping.resource_with_project` when an object does not set
+      `resource` explicitly. None (default): use
       `category.resource_with_project`. True: format `entrySource.resource` as
       `projects/{project}/{resource_segment}/{name}/...` using the project from
       the target entry group and each level's `resource_segment` (or
       `id_segment`). False: format `entrySource.resource` as the slash-joined
-      display names.
+      display names on chained categories and omit it on flat categories.
   """
 
   source_type: str

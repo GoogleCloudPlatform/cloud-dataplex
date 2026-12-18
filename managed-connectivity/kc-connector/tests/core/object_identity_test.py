@@ -480,9 +480,27 @@ class ResourceTest(unittest.TestCase):
     flat = _profile_with(
         id_scheme=model.IdScheme.FLAT, resource_with_project=False
     )
+    _, omitted = import_items.build(flat, _converted(_topic("orders")), _TARGET)
+    self.assertNotIn("resource", omitted["entry"]["entrySource"])
+
     flat.resource_with_project = True
-    _, without = import_items.build(flat, _converted(_topic("orders")), _TARGET)
-    self.assertNotIn("resource", without["entry"]["entrySource"])
+    _, prefixed = import_items.build(
+        flat, _converted(_topic("orders")), _TARGET
+    )
+    self.assertEqual(
+        prefixed["entry"]["entrySource"]["resource"],
+        "projects/123456789012/cluster/c1/topics/orders",
+    )
+
+    _, explicit = import_items.build(
+        flat,
+        _converted(_topic("orders", resource="https://example.com/t/1")),
+        _TARGET,
+    )
+    self.assertEqual(
+        explicit["entry"]["entrySource"]["resource"],
+        "https://example.com/t/1",
+    )
 
   def test_project_prefixed_resource_over_the_limit_is_refused(self):
     profile = _profile_with(resource_with_project=False)

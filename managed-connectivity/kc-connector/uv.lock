@@ -131,6 +131,10 @@ nifi = [
 pulsar = [
     { name = "requests" },
 ]
+superset = [
+    { name = "requests" },
+    { name = "sqlglot", extra = ["c"] },
+]
 tidb = [
     { name = "boto3" },
     { name = "botocore" },
@@ -1964,6 +1968,9 @@ nifi = [
 pulsar = [
     { name = "acryl-datahub", extra = ["pulsar"] },
 ]
+superset = [
+    { name = "acryl-datahub", extra = ["superset"] },
+]
 tidb = [
     { name = "acryl-datahub", extra = ["tidb"] },
 ]
@@ -1987,13 +1994,14 @@ requires-dist = [
     { name = "acryl-datahub", extras = ["mongodb"], marker = "extra == 'mongodb'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["nifi"], marker = "extra == 'nifi'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["pulsar"], marker = "extra == 'pulsar'", specifier = "==1.7.0.17" },
+    { name = "acryl-datahub", extras = ["superset"], marker = "extra == 'superset'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["tidb"], marker = "extra == 'tidb'", specifier = "==1.7.0.17" },
     { name = "acryl-datahub", extras = ["timescaledb"], marker = "extra == 'timescaledb'", specifier = "==1.7.0.17" },
     { name = "google-auth", specifier = ">=2.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "requests", specifier = ">=2.0" },
 ]
-provides-extras = ["aerospike", "cassandra", "cockroachdb", "db2", "dlt", "flink", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "tidb", "timescaledb"]
+provides-extras = ["aerospike", "cassandra", "cockroachdb", "db2", "dlt", "flink", "informix", "kafka", "kinesis", "mariadb", "mongodb", "nifi", "pulsar", "superset", "tidb", "timescaledb"]
 
 [[package]]
 name = "loguru"

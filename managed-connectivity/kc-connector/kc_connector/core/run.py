@@ -439,8 +439,9 @@ def _convert(
     )
   omitted_fields = sum(
       len(obj.schema.omitted_paths)
-      for obj in converted.objects
       if obj.schema is not None
+      else len(obj.omitted_schema_fields)
+      for obj in converted.objects
   )
   if omitted_fields:
     say(

@@ -729,6 +729,49 @@ class ImportItemsTest(unittest.TestCase):
             properties["properties"]["schema_fields_omitted"], expected
         )
 
+  def test_all_omitted_schema_writes_property_without_schema_aspect(self):
+    cases = {
+        ("", "@1"): "2 (, @1)",
+        tuple(f"@field{i}" for i in range(1000)): "1000",
+    }
+    for omitted, expected in cases.items():
+      with self.subTest(expected=expected):
+        _, item = self.build(_object("a", omitted_schema_fields=omitted))
+        self.assertEqual(item["aspectKeys"], [_PROPERTIES_KEY])
+        self.assertNotIn(_SCHEMA_KEY, item["entry"]["aspects"])
+        properties = item["entry"]["aspects"][_PROPERTIES_KEY]["data"]
+        self.assertEqual(
+            properties["properties"]["schema_fields_omitted"], expected
+        )
+
+  def test_omitted_schema_fields_refused_on_category_without_schema_aspect(
+      self,
+  ):
+    class _NoSchemaProfile(fake_source.StreamProfile):
+      category = dataclasses.replace(fake_source.CATEGORY, schema_aspect=None)
+
+      def convert(self, entities_seq, settings):
+        del settings
+        return model.Conversion(
+            tuple(
+                model.SourceObject(
+                    "topic",
+                    "orders",
+                    "TOPIC",
+                    {},
+                    urn=e.urn,
+                    omitted_schema_fields=("@1",),
+                )
+                for e in entities_seq
+            )
+        )
+
+    output = entities.parse(_topic("orders"))
+    with self.assertRaisesRegex(errors.RefusalError, "error in the profile"):
+      convert.convert(
+          _NoSchemaProfile(), _KEY, {"region": "eu"}, output, allow_empty=False
+      )
+
   def test_limits_of_knowledge_catalog(self):
     big_schema = model.Schema(
         tuple(

@@ -393,7 +393,9 @@ def _check_aspects(
     level = category.levels[category.level_index(obj.level) or 0]
     declared = (*category.extra_aspects, *category.system_aspects)
     allowed = declared if level.aspects is None else level.aspects
-    if obj.schema is not None and category.schema_aspect is None:
+    if (
+        obj.schema is not None or obj.omitted_schema_fields
+    ) and category.schema_aspect is None:
       wrong.append(
           f"{name}: it has a schema, and the {category.name} category has no"
           " schema aspect"
