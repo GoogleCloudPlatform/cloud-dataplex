@@ -129,6 +129,23 @@ metabase = ["acryl-datahub[metabase]==1.7.0.17"]
 mongodb = ["acryl-datahub[mongodb]==1.7.0.17"]
 nifi = ["acryl-datahub[nifi]==1.7.0.17"]
 pulsar = ["acryl-datahub[pulsar]==1.7.0.17"]
+# DataHub's s3 extra pins wcmatch<11.0.0 (wcmatch==10.2.1, GHSA-53pm-wgxf-c6qf,
+# fixed in 11.2). Pin base DataHub plus the direct s3 runtime dependencies with
+# wcmatch>=11.2 so both pip and uv installs receive the patched version.
+s3 = [
+    "acryl-datahub==1.7.0.17",
+    "boto3>=1.35.0,<2.0.0",
+    "botocore!=1.23.0,<2.0.0",
+    "cachetools<6.0.0",
+    "datasketches>=5.0.0,<6.0.0",
+    "more-itertools>=8.12.0,<11.0.0",
+    "parse>=1.19.0,<2.0.0",
+    "pyarrow>14.0.0,<24.0.0",
+    "smart-open[s3]>=5.2.1,<8.0.0",
+    "tableschema>=1.20.2,<2.0.0",
+    "ujson>=5.12.1,<6.0.0",
+    "wcmatch>=11.2,<14.0.0",
+]
 superset = ["acryl-datahub[superset]==1.7.0.17"]
 tableau = ["acryl-datahub[tableau]==1.7.0.17"]
 tidb = ["acryl-datahub[tidb]==1.7.0.17"]
