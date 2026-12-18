@@ -1062,6 +1062,7 @@ class NoDatahubUrnOrNameTest(unittest.TestCase):
       "hive",
       "hive-metastore",
       "iceberg",
+      "s3",
   })
 
   def test_expected_import_file_of_every_source(self):
