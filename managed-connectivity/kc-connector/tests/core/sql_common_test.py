@@ -203,6 +203,7 @@ class RulesTest(unittest.TestCase):
     self.assertEqual(dict(_THREE_LEVELS.system_containers), {})
     self.assertEqual(dict(_THREE_LEVELS.skipped_entity_types), {})
     self.assertFalse(_THREE_LEVELS.keys)
+    self.assertIsNone(_THREE_LEVELS.max_foreign_key_columns)
 
   def test_names_of_system_containers_must_be_a_frozenset(self):
     for names in ("mysql", ("mysql",), ["mysql"], {"mysql"}):
@@ -296,6 +297,10 @@ class RulesTest(unittest.TestCase):
               container_kinds={"Database": sql_common.DATABASE_KIND},
               skipped_entity_types={entity_type: "everything"},
           )
+
+  def test_foreign_keys_must_be_allowed_a_column(self):
+    with self.assertRaisesRegex(ValueError, "so no key would be written"):
+      dataclasses.replace(_WITH_KEYS, max_foreign_key_columns=0)
 
   def test_metadata_types_are_those_of_the_schema_aspect(self):
     self.assertEqual(
@@ -1337,6 +1342,26 @@ class ForeignKeyTest(unittest.TestCase):
     self.assertEqual(
         orders.schema.foreign_keys[0].columns, (("a", "x"), ("b", "y"))
     )
+
+  def test_key_with_more_columns_than_the_rules_allow_is_left_out(self):
+    rules = dataclasses.replace(_WITH_KEYS, max_foreign_key_columns=1)
+    columns = [_column("id"), _column("sku"), _column("line_no")]
+    keys = [
+        _foreign_key("fk_line", ("sku", "line_no"), ("sku", "line_no")),
+        _foreign_key(),
+    ]
+
+    conversion = sql_common.convert(
+        [_container(), _orders(keys, columns), _products("sku", "line_no")],
+        rules,
+    )
+
+    self.assertEqual(conversion.problems, ())
+    orders = _by_urn(conversion)[_TABLE]
+    self.assertEqual(
+        [key.name for key in orders.schema.foreign_keys], ["fk_orders_sku"]
+    )
+    self.assertEqual(orders.properties, {"foreign_keys_omitted": "1 (fk_line)"})
 
   def test_key_without_a_name(self):
     orders = _orders_object(_orders([_foreign_key(name=None)]), _products())
