@@ -155,7 +155,7 @@ The Knowledge Catalog API, `gcloud` commands, and IAM permissions use the name
 Install the connector in an isolated, ephemeral Python virtual environment or
 container, because it requires one exact version of its
 [extractor](#extractor) and pulls third-party source drivers. Pin installs to a
-signed release tag (for example, `kc-connector-v0.1.0`; replace `TAG` with the
+signed release tag (for example, `kc-connector-v1.0.0`; replace `TAG` with the
 latest `kc-connector-v*` release tag from
 [Releases](https://github.com/GoogleCloudPlatform/cloud-dataplex/releases)):
 
