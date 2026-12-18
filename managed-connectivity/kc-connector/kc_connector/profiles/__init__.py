@@ -30,6 +30,7 @@ from kc_connector.profiles import cassandra
 from kc_connector.profiles import cockroachdb
 from kc_connector.profiles import cube
 from kc_connector.profiles import db2
+from kc_connector.profiles import delta_lake
 from kc_connector.profiles import dlt
 from kc_connector.profiles import flink
 from kc_connector.profiles import glue
@@ -58,6 +59,7 @@ _PROFILES: tuple[model.Profile, ...] = (
     cockroachdb.CockroachDbProfile(),
     cube.CubeProfile(),
     db2.Db2Profile(),
+    delta_lake.DeltaLakeProfile(),
     dlt.DltProfile(),
     flink.FlinkProfile(),
     glue.GlueProfile(),

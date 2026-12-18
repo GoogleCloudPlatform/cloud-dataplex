@@ -1057,6 +1057,7 @@ class NoDatahubUrnOrNameTest(unittest.TestCase):
   # checked-in `tests/testdata/<source>/kc_import.golden.jsonl` file.
   _SOURCES_WITHOUT_GOLDEN: frozenset[str] = frozenset({
       "abs",
+      "delta-lake",
       "glue",
       "hive",
       "hive-metastore",

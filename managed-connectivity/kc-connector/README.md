@@ -26,6 +26,7 @@ To change the connector or to add a source, see
 | `cockroachdb` | Database | [CockroachDB](docs/cockroachdb.md) |
 | `cube` | BI | [Cube](docs/cube.md) |
 | `db2` | Database | [IBM Db2](docs/db2.md) |
+| `delta-lake` | Lakehouse | [Delta Lake](docs/delta-lake.md) |
 | `dlt` | ETL | [dlt](docs/dlt.md) |
 | `flink` | ETL | [Apache Flink](docs/flink.md) |
 | `glue` | Lakehouse | [AWS Glue Data Catalog](docs/glue.md) |

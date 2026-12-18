@@ -71,6 +71,28 @@ cassandra = ["acryl-datahub[cassandra]==1.7.0.17"]
 cockroachdb = ["acryl-datahub[cockroachdb]==1.7.0.17"]
 cube = ["acryl-datahub[cube]==1.7.0.17"]
 db2 = ["acryl-datahub[db2]==1.7.0.17"]
+# DataHub's delta-lake extra pins wcmatch<11.0.0 (wcmatch==10.2.1,
+# GHSA-53pm-wgxf-c6qf, fixed in 11.2). Pin base DataHub plus the direct
+# delta-lake runtime dependencies with wcmatch>=11.2 so both pip and uv
+# installs receive the patched version.
+delta-lake = [
+    "acryl-datahub==1.7.0.17",
+    "azure-core>=1.38.0,<2.0.0",
+    "azure-identity>=1.21.0,<2.0.0",
+    "azure-storage-blob>=12.19.0,<13.0.0",
+    "azure-storage-file-datalake>=12.14.0,<13.0.0",
+    "boto3>=1.35.0,<2.0.0",
+    "botocore!=1.23.0,<2.0.0",
+    "cachetools<6.0.0",
+    "deltalake>=0.6.3,!=0.6.4,!=0.18.0,<1.0.0",
+    "more-itertools>=8.12.0,<11.0.0",
+    "parse>=1.19.0,<2.0.0",
+    "pyarrow>14.0.0,<24.0.0",
+    "smart-open[azure,s3]>=5.2.1,<8.0.0",
+    "tableschema>=1.20.2,<2.0.0",
+    "ujson>=5.12.1,<6.0.0",
+    "wcmatch>=11.2,<14.0.0",
+]
 # DataHub's dlt extra only adds the optional dlt library, which the extractor
 # uses for run history; without it, it reads the pipelines' state from disk.
 # See docs/dlt.md.

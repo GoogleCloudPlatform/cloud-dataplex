@@ -52,8 +52,8 @@ _EXTRAS_WITHOUT_DATAHUB_EXTRA = frozenset({"dlt"})
 # Sources whose extra pins base DataHub plus its non-vulnerable direct runtime
 # dependencies, omitting an optional dependency with a known CVE (`kerberos`
 # PYSEC-2017-49 for `hive-metastore`; see docs/hive-metastore.md).
-_EXTRAS_WITH_EXPLICIT_DEPS = frozenset({"abs", "hive-metastore"})
-_EXTRAS_WITH_PATCHED_WCMATCH = frozenset({"abs"})
+_EXTRAS_WITH_EXPLICIT_DEPS = frozenset({"abs", "delta-lake", "hive-metastore"})
+_EXTRAS_WITH_PATCHED_WCMATCH = frozenset({"abs", "delta-lake"})
 
 
 def _dist_name(requirement: str) -> str:
